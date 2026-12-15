@@ -142,7 +142,7 @@ final class Sim2Subscription {
             return false;
         }
         try {
-            return verifiedIccid.equals(EuiccCardReader.hash(subIccid));
+            return verifiedIccid.equals(Apdu.hash(subIccid));
         } catch (Throwable ignored) {
             return false;
         }

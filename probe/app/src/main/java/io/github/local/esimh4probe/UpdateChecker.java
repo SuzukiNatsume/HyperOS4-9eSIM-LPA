@@ -15,10 +15,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.math.BigInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -29,7 +26,6 @@ public final class UpdateChecker {
             "Lucas04-nhr/HyperOS4-ESTKme-eSIM-LPA",
             "jabe1122/HyperOS4-ESTKme-eSIM-LPA"
     };
-    private static final Pattern VERSION = Pattern.compile("^[vV]?(\\d+(?:\\.\\d+)*)(?:\\+[A-Za-z0-9.-]+)?$");
     private static final AtomicBoolean BUSY = new AtomicBoolean();
     static final AtomicBoolean DOWNLOADING = new AtomicBoolean();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -154,12 +150,11 @@ public final class UpdateChecker {
             try {
                 JSONObject release = get(API + repository + "/releases/latest");
                 if (release == null || release.optBoolean("draft") || release.optBoolean("prerelease")) continue;
-                if (!isNewer(release.getString("tag_name"), installed)) continue;
+                String tag = release.getString("tag_name");
+                if (!Versions.isNewer(tag, installed.versionName, installed.versionCode)) continue;
                 Download update = asset(release.getJSONArray("assets"));
                 if (update != null) {
-                    String tag = release.getString("tag_name");
-                    Matcher coded = Pattern.compile("^(\\d+)-[vV]?(\\d+(?:\\.\\d+)*)$").matcher(tag);
-                    update.version = coded.matches() ? coded.group(2) + "(" + coded.group(1) + ")" : tag;
+                    update.version = Versions.label(tag);
                     update.details = release.getString("html_url");
                     return update;
                 }
@@ -252,59 +247,39 @@ public final class UpdateChecker {
     }
 
     private static Download nightly(AboutInfo installed) throws Exception {
-        // Run numbers are shared by all branches of this workflow. Include feature
-        // branch nightlies, but never mix fork and upstream run numbers.
+        // All branches of a repository share one build number, but a fork and upstream do not:
+        // only look at the repository this build came from.
         String repository = installed.repo;
-        Pattern artifactName = Pattern.compile("^XiaomiEsimLPA-HyperOS4-v(.+)-nightly\\.(\\d+)\\.zip$");
         for (int page = 1; page <= 5; page++) {
-            JSONObject response = get(API + repository
-                    + "/actions/workflows/nightly.yml/runs?status=success&per_page=20&page=" + page);
-            if (response == null) throw new IOException("Nightly workflow unavailable");
-            JSONArray runs = response.getJSONArray("workflow_runs");
-            for (int i = 0; i < runs.length(); i++) {
-                JSONObject run = runs.getJSONObject(i);
-                long code = 600 + run.getLong("run_number");
-                JSONObject artifacts = get(API + repository + "/actions/runs/" + run.getLong("id") + "/artifacts?per_page=100");
-                if (artifacts == null) continue;
-                JSONArray items = artifacts.getJSONArray("artifacts");
-                for (int j = 0; j < items.length(); j++) {
-                    JSONObject item = items.getJSONObject(j);
-                    Matcher match = artifactName.matcher(item.getString("name"));
-                    if (item.optBoolean("expired") || !match.matches()
-                            || Long.parseLong(match.group(2)) != code) continue;
-                    if (code <= installed.versionCode) return null;
-                    Download update = new Download(item.getString("name"), "https://nightly.link/"
-                            + repository + "/actions/artifacts/" + item.getLong("id") + ".zip");
-                    update.sha256 = item.optString("digest", "");
-                    update.version = match.group(1) + "(" + code + ")";
-                    update.details = run.getString("html_url");
-                    return update;
+            JSONObject response = get(API + repository + "/actions/artifacts?per_page=100&page=" + page);
+            if (response == null) throw new IOException("Nightly artifacts unavailable");
+            JSONArray items = response.getJSONArray("artifacts");
+            // Newest first, but a rebuild of an older commit keeps its lower number.
+            JSONObject newest = null;
+            Versions.Nightly newestBuild = null;
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                Versions.Nightly build = Versions.parseNightly(item.getString("name"));
+                if (build == null || item.optBoolean("expired")) continue;
+                if (newestBuild == null || build.code > newestBuild.code) {
+                    newest = item;
+                    newestBuild = build;
                 }
             }
-            // An empty search is not evidence that the installed build is current.
-            if (runs.length() < 20) break;
+            if (newest != null) {
+                if (newestBuild.code <= installed.versionCode) return null;
+                Download update = new Download(newest.getString("name"), "https://nightly.link/"
+                        + repository + "/actions/artifacts/" + newest.getLong("id") + ".zip");
+                update.sha256 = newest.optString("digest", "");
+                update.version = newestBuild.label();
+                update.details = "https://github.com/" + repository + "/actions/runs/"
+                        + newest.getJSONObject("workflow_run").getLong("id");
+                return update;
+            }
+            if (items.length() < 100) break;
         }
-        throw new IOException("No downloadable nightly found in recent workflow runs");
-    }
-
-    private static boolean isNewer(String tag, AboutInfo installed) throws IOException {
-        Matcher coded = Pattern.compile("^(\\d+)-[vV]?\\d+(?:\\.\\d+)*$").matcher(tag);
-        if (coded.matches()) return new BigInteger(coded.group(1))
-                .compareTo(BigInteger.valueOf(installed.versionCode)) > 0;
-        Matcher candidate = VERSION.matcher(tag);
-        Matcher current = VERSION.matcher(installed.versionName);
-        if (!candidate.matches() || !current.matches()) {
-            throw new IOException("Unrecognized release version: " + tag);
-        }
-        String[] next = candidate.group(1).split("\\.");
-        String[] previous = current.group(1).split("\\.");
-        for (int i = 0; i < Math.max(next.length, previous.length); i++) {
-            BigInteger a = i < next.length ? new BigInteger(next[i]) : BigInteger.ZERO;
-            BigInteger b = i < previous.length ? new BigInteger(previous[i]) : BigInteger.ZERO;
-            int comparison = a.compareTo(b);
-            if (comparison != 0) return comparison > 0;
-        }
-        return false;
+        // An empty search is not evidence that the installed build is current.
+        throw new IOException("No downloadable nightly found in recent artifacts");
     }
 
     private static Download asset(JSONArray assets) throws Exception {

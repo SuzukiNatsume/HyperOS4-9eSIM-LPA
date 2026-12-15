@@ -14,6 +14,7 @@ androidx-activity = "1.13.0"
 libxposed-api = "101.0.1"
 # Open source licenses page: the plugin collects the dependencies and their licenses at build time
 aboutlibraries = "15.3.0"
+junit = "4.13.2"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
@@ -25,6 +26,7 @@ miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass-android", version.re
 miuix-glass-icons = { module = "top.yukonga.miuix.kmp:miuix-glass-icons-android", version.ref = "miuix" }
 miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav-android", version.ref = "miuix" }
 libxposed-api = { module = "io.github.libxposed:api", version.ref = "libxposed-api" }
+junit = { module = "junit:junit", version.ref = "junit" }
 aboutlibraries-core = { module = "com.mikepenz:aboutlibraries-core", version.ref = "aboutlibraries" }
 
 [bundles]

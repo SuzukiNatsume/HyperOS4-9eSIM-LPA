@@ -192,7 +192,7 @@ final class TesterPage {
         activity.registerReceiver(downloadReceiver, new IntentFilter(ACTION_DOWNLOAD_CB), Context.RECEIVER_EXPORTED);
         receiverRegistered = true;
         refreshStatus();
-        appendLog(activity.getString(R.string.log_ready, ProbeInspector.MODULE_VERSION));
+        appendLog(activity.getString(R.string.log_ready, ProbeInspector.MODULE_LABEL));
     }
 
     void hideLog() {
@@ -381,8 +381,8 @@ final class TesterPage {
             int defaultCardId = ProbeInspector.defaultEuiccCardId(activity.getSystemService(TelephonyManager.class));
             int cardType = Settings.Secure.getInt(activity.getContentResolver(), KEY_CARD_TYPE, -1);
             String version = defaultCardId >= 0
-                    ? ProbeInspector.MODULE_VERSION + " · cardId " + defaultCardId
-                    : ProbeInspector.MODULE_VERSION;
+                    ? ProbeInspector.MODULE_LABEL + " · cardId " + defaultCardId
+                    : ProbeInspector.MODULE_LABEL;
             if (!lpaPrivMounted) {
                 return new Status(false, false, notReady, str(R.string.tester_reason_mount), none);
             } else if (!enabled) {
@@ -417,7 +417,7 @@ final class TesterPage {
             if (raw.isEmpty()) raw = DEFAULT_MOCK_CODE;
             appendLog("----------------------------------------");
             appendLog(str(R.string.log_start_download));
-            appendLog(activity.getString(R.string.log_code, raw));
+            appendLog(activity.getString(R.string.log_code, ActivationCode.redact(raw)));
             DownloadableSubscription sub = DownloadableSubscription.forActivationCode(raw);
             Intent cb = new Intent(ACTION_DOWNLOAD_CB).setPackage(activity.getPackageName()).putExtra("phase", "initial");
             PendingIntent pi = PendingIntent.getBroadcast(
@@ -440,7 +440,7 @@ final class TesterPage {
                 raw = "LPA:" + raw;
             }
             appendLog("----------------------------------------");
-            appendLog(activity.getString(R.string.log_start_view, raw));
+            appendLog(activity.getString(R.string.log_start_view, ActivationCode.redact(raw)));
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(raw));
             activity.startActivity(intent);
         } catch (Throwable t) {

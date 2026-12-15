@@ -26,8 +26,10 @@ import org.json.JSONObject;
  * app_process CLI invocations remain lightweight and dependency-free).
  */
 public final class ProbeInspector {
-    static final String MODULE_VERSION = "v0.6.1";
-    static final int MODULE_VERSION_CODE = 601;
+    static final String MODULE_VERSION = "v" + BuildConfig.VERSION_NAME;
+    static final int MODULE_VERSION_CODE = BuildConfig.VERSION_CODE;
+    /** Version and build number, as the app shows them. */
+    static final String MODULE_LABEL = MODULE_VERSION + " (" + MODULE_VERSION_CODE + ")";
     static final String LPA_PKG = "com.miui.euicc";
     static final Uri PHONE_CTRL_URI = Uri.parse("content://service-state");
     static final Uri LPA_PROVIDER_URI = Uri.parse("content://com.miui.euicc.provider");
@@ -342,7 +344,7 @@ public final class ProbeInspector {
             if (eid == null || !eid.matches("[0-9]{32}")) {
                 throw new IllegalStateException("EID unavailable");
             }
-            System.out.println("EID_SHA256=" + EuiccCardReader.hash(eid));
+            System.out.println("EID_SHA256=" + Apdu.hash(eid));
             System.exit(0);
             return;
         }

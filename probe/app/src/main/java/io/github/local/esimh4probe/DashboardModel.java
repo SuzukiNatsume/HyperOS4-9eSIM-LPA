@@ -127,7 +127,7 @@ public final class DashboardModel {
         } else {
             bannerOk = true;
             bannerTitle = ctx.getString(R.string.status_running);
-            bannerText = ctx.getString(R.string.status_version_lpa, ProbeInspector.MODULE_VERSION, lpaVer);
+            bannerText = ctx.getString(R.string.status_version_lpa, ProbeInspector.MODULE_LABEL, lpaVer);
             bannerAction = BannerAction.NONE;
             bannerActionText = null;
             List<StatusBanner.Tag> tags = new ArrayList<>();

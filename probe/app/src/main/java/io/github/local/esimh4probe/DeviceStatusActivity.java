@@ -5,139 +5,31 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.provider.Settings;
 import android.telephony.TelephonyManager;
 import android.telephony.euicc.EuiccManager;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import io.github.local.esimh4ui.RefreshScrollView;
-import io.github.local.esimh4ui.Scaffold;
-import io.github.local.esimh4ui.ThemedActivity;
-import io.github.local.esimh4ui.UiKit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Device and eUICC status, opened from the settings tab (below the bridge master switch).
- * Pull down to read the live values again. The Miuix style shows the Compose page
- * ({@code DeviceStatusScreen.kt}); the Material 3 style shows the View page below. Both show
- * {@link #read}.
- */
-public final class DeviceStatusActivity extends ThemedActivity {
+/** Device and eUICC status, opened from the settings tab. */
+public final class DeviceStatusActivity extends InfoPageActivity {
     private static final String KEY_CARD_TYPE = "xiaomi_esim_h4_card_type";
     private static final String KEY_ENABLE_ESIM = "is_enable_esim_for_user";
     /** Probe target for the "LPA:// links" line; any activation code works. */
     private static final String SAMPLE_LPA_CODE = "LPA:1$test.esim.local$MOCK-TEST-001";
 
-    /** One label / value line. */
-    static final class Line {
-        final String label;
-        final String value;
-        /** Null for plain values; otherwise green (true) or red (false). */
-        final Boolean ok;
-        /** Monospace value (versions, IDs). */
-        final boolean mono;
-
-        Line(String label, String value, Boolean ok, boolean mono) {
-            this.label = label;
-            this.value = value;
-            this.ok = ok;
-            this.mono = mono;
-        }
-    }
-
-    /** A titled card of lines. */
-    static final class Section {
-        final String title;
-        final List<Line> lines;
-
-        Section(String title, List<Line> lines) {
-            this.title = title;
-            this.lines = lines;
-        }
-    }
-
-    private Scaffold scaffold;
-    /** View page: the value views, in the order of {@link #read}. */
-    private final List<TextView> valueViews = new ArrayList<>();
-    /** Compose page: re-reads the values; set by {@code DeviceStatusScreen.kt}. */
-    Runnable composeRefresh;
-
-    /** The theme colors, for the Compose page (the field is protected). */
-    UiKit.Palette paletteColors() {
-        return palette;
+    @Override
+    String pageTitle() {
+        return getString(R.string.row_device_status);
     }
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        if (UiKit.isMiuix()) {
-            UiKit.applyEdgeToEdge(this, palette);
-            DeviceStatusScreen.setDeviceStatusContent(this);
-            return;
-        }
-        String title = getString(R.string.row_device_status);
-        scaffold = new Scaffold(this, palette, title, null, true);
-        RefreshScrollView page = scaffold.addPage(buildContent(), io.github.local.esimh4ui.R.id.ui_page_1, title);
-        page.setOnRefreshListener(() -> {
-            refresh();
-            // The values are read at once; keep the ring visible briefly so the pull registers.
-            page.postDelayed(() -> page.setRefreshing(false), 400);
-        });
-        setContentView(scaffold.root);
-        UiKit.applyEdgeToEdge(this, palette);
-        // onResume reads the values.
+    List<Section> load() {
+        return read(this);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (isThemeRecreating()) return;
-        if (composeRefresh != null) {
-            composeRefresh.run();
-        } else {
-            refresh();
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (scaffold != null) scaffold.release();
-        super.onDestroy();
-    }
-
-    private LinearLayout buildContent() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        for (Section section : read(this)) {
-            col.addView(UiKit.createSectionHeader(this, palette, section.title));
-            LinearLayout card = UiKit.createCard(this, palette);
-            for (Line line : section.lines) {
-                valueViews.add(UiKit.addInfoLine(this, palette, card, line.label, "…", line.mono));
-            }
-            col.addView(card);
-        }
-        return col;
-    }
-
-    private void refresh() {
-        if (scaffold == null) return;
-        int i = 0;
-        for (Section section : read(this)) {
-            for (Line line : section.lines) {
-                if (i >= valueViews.size()) return;
-                TextView tv = valueViews.get(i++);
-                tv.setText(line.value);
-                if (line.ok != null) {
-                    tv.setTextColor(line.ok ? (UiKit.isMiuix() ? palette.success : palette.onSurface) : palette.error);
-                }
-            }
-        }
-    }
-
-    /** Reads the device lines and the live eUICC status. Fast enough for the UI thread. */
+    /** Reads the device lines and the live eUICC status. */
     static List<Section> read(Context ctx) {
         PackageManager pm = ctx.getPackageManager();
         String lpaVer;
@@ -151,7 +43,7 @@ public final class DeviceStatusActivity extends ThemedActivity {
                 new Line(ctx.getString(R.string.info_android),
                         ctx.getString(R.string.info_android_value, Build.VERSION.RELEASE, Build.VERSION.SDK_INT), null, true),
                 new Line(ctx.getString(R.string.info_build), Build.DISPLAY, null, true),
-                new Line(ctx.getString(R.string.info_module), ProbeInspector.MODULE_VERSION, null, true),
+                new Line(ctx.getString(R.string.info_module), ProbeInspector.MODULE_LABEL, null, true),
                 new Line(ctx.getString(R.string.info_lpa), lpaVer, null, true));
 
         List<Line> status = new ArrayList<>();
@@ -185,9 +77,11 @@ public final class DeviceStatusActivity extends ThemedActivity {
             status.add(new Line(ctx.getString(R.string.st_mount),
                     ctx.getString(R.string.st_error, String.valueOf(t.getMessage())), false, false));
         }
-        return Arrays.asList(
-                new Section(ctx.getString(R.string.section_device), device),
-                new Section(ctx.getString(R.string.tester_status_title), status));
+        Section deviceSection = new Section(ctx.getString(R.string.section_device));
+        deviceSection.lines.addAll(device);
+        Section statusSection = new Section(ctx.getString(R.string.tester_status_title));
+        statusSection.lines.addAll(status);
+        return Arrays.asList(deviceSection, statusSection);
     }
 
     private static String describeCard(Context ctx, int cardType, boolean lpaPrivMounted, TelephonyManager tm) {

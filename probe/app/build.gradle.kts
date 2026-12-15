@@ -72,6 +72,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // The app and the probe show versionName and versionCode from here
+        buildConfig = true
     }
     compileOptions {
         // Keep Java and AGP's Kotlin target aligned with :ui and Miuix.
@@ -88,4 +90,5 @@ dependencies {
     implementation(project(":ui"))
     compileOnly(libs.libxposed.api)
     implementation(libs.aboutlibraries.core)
+    testImplementation(libs.junit)
 }

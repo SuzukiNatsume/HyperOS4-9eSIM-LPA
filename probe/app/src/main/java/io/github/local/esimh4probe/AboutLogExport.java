@@ -2,7 +2,7 @@ package io.github.local.esimh4probe;
 
 import android.app.Activity;
 
-/** Shared hidden log export action for both About layouts. */
+/** Exports the module logs: the hidden gesture of the About page and the troubleshooting page. */
 final class AboutLogExport {
     private final Activity activity;
     private final HiddenEntryGesture gesture = new HiddenEntryGesture();
@@ -15,6 +15,17 @@ final class AboutLogExport {
     void onHeaderTap() {
         if (exporting) return;
         if (!gesture.tap(activity, R.string.export_taps_remaining, R.string.export_started)) return;
+        run();
+    }
+
+    /** Exports at once and says where the file is. Call on the UI thread. */
+    void export() {
+        if (exporting) return;
+        android.widget.Toast.makeText(activity, R.string.export_started, android.widget.Toast.LENGTH_SHORT).show();
+        run();
+    }
+
+    private void run() {
         exporting = true;
         android.content.Context context = activity.getApplicationContext();
         new Thread(() -> {

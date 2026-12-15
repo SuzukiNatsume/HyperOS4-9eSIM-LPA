@@ -1,0 +1,6 @@
+id=XiaomiEsimLPAHyperOS4
+name=Xiaomi eSIM LPA - HyperOS 4
+version=v@VERSION_NAME@
+versionCode=@VERSION_CODE@
+author=Local HyperOS 4 eSIM Adaptation
+description=Removable eUICC (ESTKme / Xiaobai / 9eSIM / Xesim) in SIM2 on HyperOS 4. Native eSIM feature, Xiaomi LPA v4.1.0.1, Material 3 control switches, and SukiSU/KernelSU umount immunity.

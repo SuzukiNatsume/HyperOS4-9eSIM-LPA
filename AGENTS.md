@@ -12,15 +12,24 @@ stock Xiaomi LPA (`prebuilt/MIUIEsimLPA.apk`, unmodified) on HyperOS 4 (Android 
 
 - `probe/app`: LSPosed module and control app. Source package `io.github.local.esimh4probe`,
   applicationId `io.github.jabe1122.esimh4probe` (matches the LSPosed Repo entry; do not change).
-  - `CompatModule.java`: LibXposed hooks, APDU bridge, control IPC.
+  - `CompatModule.java`: LibXposed entry point and helpers shared by the hooks. The hooks are in
+    `PhoneHooks.java` (`com.android.phone`, control IPC) and `LpaHooks.java` (Xiaomi LPA);
+    `OmapiBridge.java` is the APDU bridge. Install hooks through `HookHealth` so that the
+    troubleshooting page can report the ones that fail.
+  - `Apdu`, `IsdrAid`, `EuiccInfo`, `ActivationCode`, `Versions`, `SimTextRewriter`,
+    `Troubleshooting`: logic without Android imports, covered by the JVM unit tests in
+    `probe/app/src/test`. Keep them free of Android imports and update the tests with them.
   - `CardTypeGuard.java`: fail-closed ISD-R detection and switch-state cache.
   - `MainActivity.java` (Material 3) and `MainScreen.kt` (Miuix Compose) render the same pages;
     `DashboardModel.java` / `MainUiState.kt` hold the state both layouts share.
   - `TesterPage.java`: the "Test" tab (simulated carrier provisioning).
   - Secondary pages come in pairs: `*Activity.java` plus a Compose `*Screen.kt` for Miuix.
+    Read-only information pages extend `InfoPageActivity`, which renders both styles
+    (`InfoPageScreen.kt` for Miuix).
 - `probe/ui`: shared UI module (`io.github.local.esimh4ui`): theme config, glass and background
   effects, bottom bar, pager, press feedback, language setting, `MiuixKit.kt`.
-- `build_module.py`: packages the flashable module (ships the arm64-v8a APK of the ABI split).
+- `module_src/`: shell scripts and configuration of the flashable module. CI runs ShellCheck on them.
+- `build_module.py`: packages the flashable module from `module_src/` (ships the arm64-v8a APK of the ABI split).
 - `finalize_release.py`: checks the outputs and writes SHA-256 sums.
 - `.github/workflows/nightly.yml`: nightly CI build.
 
@@ -31,6 +40,7 @@ stock Xiaomi LPA (`prebuilt/MIUIEsimLPA.apk`, unmodified) on HyperOS 4 (Android 
   changes have not been compiled yet. The user builds through CI.
 - CI command: `gradle -p probe clean assembleRelease` (or `assembleDebug`), then
   `python build_module.py [--debug]` and `python finalize_release.py [--debug]`.
+- CI runs the unit tests first: `gradle -p probe :app:testDebugUnitTest`.
 - Release builds are R8-minified and signed; signing comes from `probe/local.properties`
   (`signing.*`) or `SIGNING_*` environment variables. Never commit signing material.
 - APKs are split by ABI: universal, `arm64-v8a`, `armeabi-v7a` only.
@@ -51,6 +61,9 @@ stock Xiaomi LPA (`prebuilt/MIUIEsimLPA.apk`, unmodified) on HyperOS 4 (Android 
 - Publish builds as workflow artifacts, not as GitHub Releases.
 - The default build is the R8 release; `workflow_dispatch` has an option to build the debug APK
   instead. Upload the R8 mapping file as an artifact.
+- Scheduled runs and pushes skip commits that already have a nightly. The build number is the highest
+  number among the module artifacts plus one, not the run number. The app's update check reads the
+  number from the artifact name, so keep the name format and `Versions.java` in step.
 - The job summary lists each artifact with its size and SHA-256.
 
 ## UI conventions
@@ -76,8 +89,8 @@ The app has two UI styles that the user can switch between: Material 3 and Miuix
 - When the mock app is disabled, hide the "mock install" button on the home page.
 - Launcher icon: themed monochrome foreground only (no legacy icons), kept inside the adaptive
   icon safe zone so that launchers with strong masks do not crop it.
-- The English app name is `eSIM Probe`. Localized strings exist for `values`, `values-zh` and
-  `values-b+zh+Hant`; update all of them when adding strings.
+- The English app name is `eSIM Probe`. Localized strings exist for `values`, `values-zh`,
+  `values-b+zh+Hant` and `values-ja`; update all of them when adding strings.
 - About and licenses pages: no commit counts, and no "adapted from the Miuix example" credit
   lines. Tapping a third-party library opens its web page.
 

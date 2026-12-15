@@ -1217,11 +1217,13 @@ public final class UiKit {
     /**
      * Message dialog with an optional secondary action. Material 3: 28dp corners, right-aligned
      * buttons. Miuix: bottom-anchored, 32dp corners, centered text, equal-width buttons.
+     *
+     * @return the visible dialog, or null when the activity is already finishing
      */
-    public static void showDialog(
+    public static Dialog showDialog(
             Activity activity, Palette p, String title, String message, boolean monospaceBody,
             String neutralText, Runnable onNeutral, String positiveText) {
-        if (activity.isFinishing() || activity.isDestroyed()) return;
+        if (activity.isFinishing() || activity.isDestroyed()) return null;
         boolean miuix = isMiuix();
         LinearLayout[] holder = new LinearLayout[1];
         Dialog dialog = createDialog(activity, p, title, holder);
@@ -1274,6 +1276,7 @@ public final class UiKit {
         actions.addView(btnPos);
         root.addView(actions);
         dialog.show();
+        return dialog;
     }
 
     public interface OnChoice {

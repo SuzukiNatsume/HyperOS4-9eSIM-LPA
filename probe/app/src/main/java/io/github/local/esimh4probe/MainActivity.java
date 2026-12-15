@@ -30,12 +30,10 @@ import io.github.local.esimh4ui.Scaffold;
 import io.github.local.esimh4ui.StatusBanner;
 import io.github.local.esimh4ui.ThemedActivity;
 import io.github.local.esimh4ui.UiKit;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.json.JSONObject;
@@ -51,7 +49,7 @@ import org.json.JSONObject;
  */
 public final class MainActivity extends ThemedActivity {
     private static final String TAG = "EsimH4Probe";
-    private static final String ACTION_SCRIPT = "/data/adb/modules/XiaomiEsimLPAHyperOS4/action.sh";
+    private static final String ACTION_SCRIPT = RootShell.MODULE_DIR + "/action.sh";
     /** Saves the selected page id (not its index), because the Test tab can be hidden. */
     private static final String STATE_PAGE = "page";
     static final int PAGE_HOME = 0;
@@ -233,6 +231,14 @@ public final class MainActivity extends ThemedActivity {
 
     void openDeviceStatus() {
         startActivity(new Intent(this, DeviceStatusActivity.class));
+    }
+
+    void openEuiccInfo() {
+        startActivity(new Intent(this, EuiccInfoActivity.class));
+    }
+
+    void openTroubleshoot() {
+        startActivity(new Intent(this, TroubleshootActivity.class));
     }
 
     void openAbout() {
@@ -595,8 +601,16 @@ public final class MainActivity extends ThemedActivity {
         UiKit.NavRow rowDeviceStatus = new UiKit.NavRow(
                 this, palette, R.drawable.ic_monitor_heart_24, getString(R.string.row_device_status),
                 getString(R.string.row_device_status_summary),
-                24f, 24f, 0, this::openDeviceStatus);
+                24f, 6f, 2, this::openDeviceStatus);
         col.addView(rowDeviceStatus.card);
+        col.addView(new UiKit.NavRow(
+                this, palette, R.drawable.ic_sim_card_24, getString(R.string.row_euicc_info),
+                getString(R.string.row_euicc_info_summary),
+                6f, 6f, 2, this::openEuiccInfo).card);
+        col.addView(new UiKit.NavRow(
+                this, palette, R.drawable.ic_error_24, getString(R.string.row_troubleshoot),
+                getString(R.string.row_troubleshoot_summary),
+                6f, 24f, 0, this::openTroubleshoot).card);
 
         UiKit.NavRow rowAbout = new UiKit.NavRow(
                 this, palette, R.drawable.ic_info_24, getString(R.string.section_about), null,
@@ -908,46 +922,30 @@ public final class MainActivity extends ThemedActivity {
         void onSuccess(String stdout);
     }
 
-    /** Runs action.sh with root; {@code done} gets false (and a root dialog shows) when it fails. */
+    /** Runs action.sh with root; {@code done} gets false (and the reason shows) when it fails. */
     private void runRootAction(String[] args, Consumer<Boolean> done, ActionCallback callback) {
         setBusy(true);
         IO_EXEC.execute(() -> {
-            StringBuilder cmd = new StringBuilder("sh ").append(ACTION_SCRIPT);
-            for (String a : args) {
-                cmd.append(' ').append(a);
-            }
-            boolean rootOk = false;
-            String outText = "";
-            try {
-                java.lang.Process p = new ProcessBuilder("su", "-c", cmd.toString())
-                        .redirectErrorStream(true)
-                        .start();
-                if (p.waitFor(25, TimeUnit.SECONDS)) {
-                    outText = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-                    rootOk = (p.exitValue() == 0);
-                } else {
-                    p.destroyForcibly();
-                }
-            } catch (Throwable ignored) {
-            }
-            final boolean success = rootOk;
-            final String finalOut = outText;
+            RootShell.Result result = RootShell.run("sh " + ACTION_SCRIPT + " " + String.join(" ", args));
             runOnUiThread(() -> {
                 setBusy(false);
-                done.accept(success);
-                if (!success) {
-                    if (args.length > 0 && SW_UMOUNT_GUARD.equals(args[0])
-                            && finalOut.contains("RESULT=ERROR")) {
-                        showToast(getString(R.string.snack_component_failed,
-                                getString(R.string.row_umount_guard)));
-                        showInfoDialog(getString(R.string.row_umount_guard),
-                                finalOut.replace("RESULT=ERROR", "").trim());
+                done.accept(result.status == RootShell.Status.OK);
+                switch (result.status) {
+                    case OK:
+                        callback.onSuccess(result.output);
+                        break;
+                    case SCRIPT_FAILED:
+                        showInfoDialog(getString(R.string.dialog_script_failed_title),
+                                result.output.replace("RESULT=ERROR", "").trim());
                         refreshDashboard();
-                    } else {
+                        break;
+                    case TIMEOUT:
+                        showInfoDialog(getString(R.string.dialog_root_timeout_title),
+                                getString(R.string.dialog_root_timeout_message));
+                        break;
+                    default:
                         showRootPermissionDialog();
-                    }
-                } else {
-                    callback.onSuccess(finalOut);
+                        break;
                 }
             });
         });

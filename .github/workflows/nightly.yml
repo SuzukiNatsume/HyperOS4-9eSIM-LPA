@@ -5,12 +5,20 @@ name: Nightly Build
 # with the R8 mapping file that decodes their stack traces. The run summary
 # lists their SHA-256 checksums.
 #
-# - The scheduled run builds main once a day, and skips when main has no new
-#   commits since the last nightly artifacts were uploaded.
-# - Running the workflow by hand always builds the branch it runs on. Tick
+# - The scheduled run (main, once a day) and pushes build new commits only. They
+#   skip a commit that a nightly module artifact was already built from, on any
+#   branch, until that artifact expires.
+# - Running the workflow by hand, or running a job again, always builds. Tick
 #   "Build debug APKs" to build the debug APKs instead (not minified, so there
-#   is no mapping file). Debug builds are not counted as nightlies when the
-#   scheduled run checks for new commits.
+#   is no mapping file). Debug builds are not counted as nightlies in the check
+#   for new commits.
+# - The build number (versionCode) is one higher than the highest number among
+#   the module artifacts, so only real builds count. Building a commit again
+#   keeps its number. Two branches that build at the same time can get the same
+#   number.
+# - Stable builds also upload update.json and changelog.md. Attach both to the
+#   GitHub Release, next to the module zip under its original name, so that
+#   root managers can offer the update.
 #
 # Secrets:
 # - SIGNING_KEYSTORE_BASE64: the keystore (.jks), base64-encoded
@@ -86,23 +94,58 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The newest module artifact that has not expired marks the previous nightly
-          previous="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '
-            [.artifacts[]
-              | select((.expired | not) and (.name | startswith(env.MODULE_PREFIX)) and (.name | contains("-nightly.")))]
-            | first | .workflow_run.head_sha // ""')"
-          echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$previous" = "$GITHUB_SHA" ]; then
-            echo "The last nightly already builds ${GITHUB_SHA:0:7}; skipping."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Skipped: the last nightly already builds \`${GITHUB_SHA:0:7}\`." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          # One line per module artifact, newest first: kind, build number, expired, commit.
+          # Builds named after their date (older workflow versions) do not match.
+          list="$RUNNER_TEMP/artifacts.tsv"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '
+            .artifacts[]
+            | select(.name | startswith(env.MODULE_PREFIX))
+            | (.name | capture("-(?<kind>nightly|nightly-debug)\\.(?<number>[0-9]{1,7})\\.zip$")) as $build
+            | [$build.kind, $build.number, .expired, .workflow_run.head_sha] | @tsv' > "$list"
 
-      - name: Set nightly build number
-        if: steps.check.outputs.skip == 'false' && env.RELEASE_BUILD != 'true'
-        run: echo "BUILD_VERSION_CODE=$((600 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          # The summary lists the commits since the newest nightly in this branch's history
+          previous=""
+          while IFS=$'\t' read -r kind _ _ sha; do
+            [ "$kind" = "nightly" ] && [ "$sha" != "$GITHUB_SHA" ] || continue
+            if git merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
+              previous="$sha"
+              break
+            fi
+          done < "$list"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+          built="$(awk -F '\t' -v sha="$GITHUB_SHA" \
+            '$1 == "nightly" && $3 == "false" && $4 == sha { print $2; exit }' "$list")"
+          if [ -n "$built" ] && [ "$RELEASE_BUILD" != "true" ] && [ "$GITHUB_RUN_ATTEMPT" = "1" ] \
+              && { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; }; then
+            message="Skipped: nightly $built already builds ${GITHUB_SHA:0:7}."
+            echo "$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+          # Stable builds use the version code of the project
+          [ "$RELEASE_BUILD" = "true" ] && exit 0
+          # A commit keeps its number when it is built again; a new commit gets the next one.
+          # Skipped and failed runs use up no number.
+          number="$(awk -F '\t' -v sha="$GITHUB_SHA" '$4 == sha { print $2; exit }' "$list")"
+          if [ -z "$number" ]; then
+            last="$(cut -f 2 "$list" | sort -n | tail -n 1)"
+            # Without any earlier build on record the run number is still higher than all of them
+            number="$(( ${last:-$((599 + GITHUB_RUN_NUMBER))} + 1 ))"
+          fi
+          echo "Build number: $number"
+          echo "BUILD_VERSION_CODE=$number" >> "$GITHUB_ENV"
+
+      - name: Check module scripts
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          scripts=(module_src/*.sh module_src/META-INF/com/google/android/update-binary)
+          # Errors stop the build; warnings are only printed
+          shellcheck -s sh --severity=warning "${scripts[@]}" || true
+          shellcheck -s sh --severity=error "${scripts[@]}"
 
       - name: Set up JDK 21
         if: steps.check.outputs.skip == 'false'
@@ -116,6 +159,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Run unit tests
+        if: steps.check.outputs.skip == 'false'
+        run: gradle -p probe --no-daemon :app:testDebugUnitTest
 
       - name: Restore signing key
         if: steps.check.outputs.skip == 'false'
@@ -169,6 +216,7 @@ jobs:
           version="$(jq -r '.elements[0].versionName' "$metadata")"
           code="$(jq -r '.elements[0].versionCode' "$metadata")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
           # Debug and stable artifacts are excluded from nightly update checks.
           suffix="nightly"
           [ "$BUILD_TYPE" = "debug" ] && suffix="nightly-debug"
@@ -181,6 +229,7 @@ jobs:
         env:
           NAME: ${{ steps.build.outputs.name }}
           VERSION: ${{ steps.build.outputs.version }}
+          CODE: ${{ steps.build.outputs.code }}
         run: |
           out="$RUNNER_TEMP/out"
           dist="$RUNNER_TEMP/dist"
@@ -199,6 +248,22 @@ jobs:
             cp "probe/app/build/outputs/apk/$BUILD_TYPE/app-$abi-$BUILD_TYPE.apk" "$file"
             echo "compat_${abi//-/_}=$file" >> "$GITHUB_OUTPUT"
           done
+
+          # Root managers read update.json from the latest release (updateJson in module.prop)
+          if [ "$RELEASE_BUILD" = "true" ]; then
+            latest="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download"
+            jq -n --arg version "v$VERSION" --argjson code "$CODE" \
+              --arg zip "$latest/$(basename "$module")" --arg changelog "$latest/changelog.md" \
+              '{version: $version, versionCode: $code, zipUrl: $zip, changelog: $changelog}' > "$dist/update.json"
+            since="$(git describe --tags --match 'v[0-9]*' --match '[0-9]*-v*' --abbrev=0 HEAD^ 2>/dev/null || true)"
+            {
+              echo "# v$VERSION"
+              echo
+              git log --no-merges --format='- %s' -n 50 "${since:+$since..}HEAD"
+            } > "$dist/changelog.md"
+            echo "update_json=$dist/update.json" >> "$GITHUB_OUTPUT"
+            echo "changelog=$dist/changelog.md" >> "$GITHUB_OUTPUT"
+          fi
 
           # R8 mapping files, to decode stack traces (retrace) from a release build
           if [ "$BUILD_TYPE" = "release" ]; then
@@ -255,6 +320,24 @@ jobs:
           path: ${{ steps.package.outputs.mapping }}
           if-no-files-found: error
 
+      - name: Upload update.json
+        id: upload-update-json
+        if: steps.check.outputs.skip == 'false' && env.RELEASE_BUILD == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.update_json }}
+          if-no-files-found: error
+
+      - name: Upload changelog
+        id: upload-changelog
+        if: steps.check.outputs.skip == 'false' && env.RELEASE_BUILD == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.changelog }}
+          if-no-files-found: error
+
       - name: Write summary
         if: steps.check.outputs.skip == 'false'
         env:
@@ -266,6 +349,10 @@ jobs:
           COMPAT_ARM64: ${{ steps.package.outputs.compat_arm64_v8a }}
           COMPAT_ARMV7: ${{ steps.package.outputs.compat_armeabi_v7a }}
           MAPPING: ${{ steps.package.outputs.mapping }}
+          UPDATE_JSON: ${{ steps.package.outputs.update_json }}
+          UPDATE_JSON_URL: ${{ steps.upload-update-json.outputs.artifact-url }}
+          CHANGELOG: ${{ steps.package.outputs.changelog }}
+          CHANGELOG_URL: ${{ steps.upload-changelog.outputs.artifact-url }}
           MODULE_URL: ${{ steps.upload-module.outputs.artifact-url }}
           COMPAT_UNIVERSAL_URL: ${{ steps.upload-compat-universal.outputs.artifact-url }}
           COMPAT_ARM64_URL: ${{ steps.upload-compat-arm64-v8a.outputs.artifact-url }}
@@ -286,6 +373,10 @@ jobs:
             row "$COMPAT_UNIVERSAL" "$COMPAT_UNIVERSAL_URL"
             row "$COMPAT_ARM64" "$COMPAT_ARM64_URL"
             row "$COMPAT_ARMV7" "$COMPAT_ARMV7_URL"
+            if [ -n "$UPDATE_JSON" ]; then
+              row "$UPDATE_JSON" "$UPDATE_JSON_URL"
+              row "$CHANGELOG" "$CHANGELOG_URL"
+            fi
             if [ -n "$MAPPING" ]; then
               row "$MAPPING" "$MAPPING_URL"
               echo

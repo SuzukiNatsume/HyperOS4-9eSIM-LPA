@@ -601,6 +601,8 @@ private fun SettingsPage(activity: MainActivity, state: MainUiState, bottom: Dp,
                         Triple("system", R.string.section_root, R.drawable.ic_shield_24),
                         Triple("personalize", R.string.section_personalize, UiR.drawable.ic_palette_24),
                         Triple("status", R.string.row_device_status, R.drawable.ic_monitor_heart_24),
+                        Triple("euicc", R.string.row_euicc_info, R.drawable.ic_sim_card_24),
+                        Triple("troubleshoot", R.string.row_troubleshoot, R.drawable.ic_error_24),
                     ).forEach { (route, label, icon) ->
                         ArrowPreference(
                             title = stringResource(label),
@@ -617,8 +619,12 @@ private fun SettingsPage(activity: MainActivity, state: MainUiState, bottom: Dp,
                                 }
                             },
                             onClick = {
-                                if (route == "status") activity.openDeviceStatus()
-                                else navigator.push(SettingsRoute(route))
+                                when (route) {
+                                    "status" -> activity.openDeviceStatus()
+                                    "euicc" -> activity.openEuiccInfo()
+                                    "troubleshoot" -> activity.openTroubleshoot()
+                                    else -> navigator.push(SettingsRoute(route))
+                                }
                             },
                         )
                     }

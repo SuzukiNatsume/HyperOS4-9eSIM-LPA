@@ -75,6 +75,22 @@
             android:name="io.github.local.esimh4probe.DeviceStatusActivity"
             android:exported="false"/>
         <activity
+            android:name="io.github.local.esimh4probe.EuiccInfoActivity"
+            android:exported="false"/>
+        <activity
+            android:name="io.github.local.esimh4probe.TroubleshootActivity"
+            android:exported="false"/>
+        <service
+            android:name="io.github.local.esimh4probe.EsimTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_sim_card_24"
+            android:label="@string/row_system_esim"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+        <activity
             android:name="io.github.local.esimh4probe.LpaBridgeActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">

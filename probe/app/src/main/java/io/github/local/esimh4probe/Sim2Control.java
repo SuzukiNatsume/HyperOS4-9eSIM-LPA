@@ -36,7 +36,7 @@ public final class Sim2Control {
                     && !verifiedEid.isEmpty()
                     && args[2].equals(verifiedEid)) {
                 String physKey = Sim2Subscription.physicalKey(ctx);
-                if (!physKey.isEmpty() && EuiccCardReader.hash(physKey).equals(verifiedIccid)) {
+                if (!physKey.isEmpty() && Apdu.hash(physKey).equals(verifiedIccid)) {
                     matchedSavedCard = true;
                 } else if (physKey.isEmpty()) {
                     // Disabling UICC applications on SIM2 (uiccApplicationsEnabled == false) can clear
@@ -51,7 +51,7 @@ public final class Sim2Control {
                         if (sub != null
                                 && !Sim2Subscription.enabledSafe(sub)
                                 && !subIccid.isEmpty()
-                                && EuiccCardReader.hash(subIccid).equals(verifiedIccid)) {
+                                && Apdu.hash(subIccid).equals(verifiedIccid)) {
                             matchedSavedCard = true;
                         }
                     }

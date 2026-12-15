@@ -59,6 +59,10 @@ final class CardTypeGuard {
     private static int unknownStateRetries = 0;
     private static boolean unknownStateScheduled = false;
     private static boolean observing = false;
+    /** Counts how often SIM2 was seen empty, so a probe knows whether the card may have changed. */
+    private static int removals = 0;
+    /** The value of {@link #removals} when the last conclusive probe started; -1 before the first. */
+    private static int probedRemovals = -1;
     private static volatile boolean carrierBridgeEnabled = true;
     private static volatile boolean rewriteTextEnabled = true;
 
@@ -216,6 +220,12 @@ final class CardTypeGuard {
                 int slot = intent.getIntExtra("android.telephony.extra.SLOT_INDEX",
                         intent.getIntExtra("phone", -1));
                 if (slot >= 0 && slot != 1) return;
+                if (slot == 1 && isAbsentEvent(intent)) {
+                    // A quick swap can be over before the worker below looks at the slot.
+                    synchronized (CardTypeGuard.class) {
+                        removals++;
+                    }
+                }
                 if (!EuiccCardReader.isModuleActive()) {
                     synchronized (CardTypeGuard.class) {
                         cachedKey = "";
@@ -235,7 +245,8 @@ final class CardTypeGuard {
                     boolean sameVerified;
                     synchronized (CardTypeGuard.class) {
                         unknownStateRetries = 0;
-                        sameVerified = current.equals(cachedKey) && cachedEuicc && hasPersistedEuiccState(appCtx);
+                        sameVerified = removals == probedRemovals && current.equals(cachedKey) && cachedEuicc
+                                && hasPersistedEuiccState(appCtx);
                         if (!sameVerified) {
                             checkedAt = 0L;
                             if (!current.equals(retryKey)) {
@@ -304,6 +315,12 @@ final class CardTypeGuard {
         }
     }
 
+    private static boolean isAbsentEvent(Intent intent) {
+        return "ABSENT".equals(intent.getStringExtra("ss"))
+                || intent.getIntExtra("android.telephony.extra.SIM_STATE", TelephonyManager.SIM_STATE_UNKNOWN)
+                        == TelephonyManager.SIM_STATE_ABSENT;
+    }
+
     private static int getSlot1SimState(Context ctx) {
         try {
             TelephonyManager tm = ctx.getSystemService(TelephonyManager.class);
@@ -329,6 +346,7 @@ final class CardTypeGuard {
             retryAttempt = 0;
             retryScheduled = false;
             if (markAbsent) {
+                removals++;
                 unknownStateRetries = 0;
                 unknownStateScheduled = false;
             } else if (!unknownStateScheduled) {
@@ -411,7 +429,7 @@ final class CardTypeGuard {
                 return false;
             }
             String verified = Settings.Secure.getString(ctx.getContentResolver(), KEY_VERIFIED_ICCID);
-            return verified != null && !verified.isEmpty() && verified.equals(EuiccCardReader.hash(key));
+            return verified != null && !verified.isEmpty() && verified.equals(Apdu.hash(key));
         } catch (Throwable ignored) {
             return false;
         }
@@ -459,26 +477,35 @@ final class CardTypeGuard {
         Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         boolean isEuiccResult;
         boolean confirmedNormal = false;
+        boolean freshResult;
+        int removalsBefore;
+        boolean cardChanged;
+        synchronized (CardTypeGuard.class) {
+            removalsBefore = removals;
+            cardChanged = removals != probedRemovals;
+        }
         long token = Binder.clearCallingIdentity();
         try {
             String prevEid = Settings.Secure.getString(ctx.getContentResolver(), KEY_VERIFIED_EID);
-            String eidHash = EuiccCardReader.identity(ctx);
+            String eidHash = EuiccCardReader.identity(ctx, cardChanged);
             boolean sameEid = prevEid != null && !prevEid.isEmpty() && prevEid.equals(eidHash);
             if (!sameEid) {
                 Sim2Subscription.clearPinnedSubId(ctx);
             }
             String physKey = Sim2Subscription.physicalKey(ctx);
             if (!physKey.isEmpty()) {
-                Settings.Secure.putString(ctx.getContentResolver(), KEY_VERIFIED_ICCID, EuiccCardReader.hash(physKey));
+                Settings.Secure.putString(ctx.getContentResolver(), KEY_VERIFIED_ICCID, Apdu.hash(physKey));
             } else if (!sameEid) {
                 Settings.Secure.putString(ctx.getContentResolver(), KEY_VERIFIED_ICCID, "");
             }
             Settings.Secure.putString(ctx.getContentResolver(), KEY_VERIFIED_EID, eidHash);
             Sim2Subscription.resolveOrNull(ctx);
             isEuiccResult = true;
+            freshResult = true;
         } catch (Throwable e) {
             Log.w(TAG, "eUICC check unavailable: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             confirmedNormal = "eUICC probe is normal".equals(e.getMessage());
+            freshResult = confirmedNormal;
             if (confirmedNormal) {
                 Sim2Subscription.clearPinnedSubId(ctx);
             }
@@ -552,6 +579,8 @@ final class CardTypeGuard {
             }
         } else {
             synchronized (CardTypeGuard.class) {
+                // Without a fresh EID the next probe still has to assume another card.
+                if (freshResult) probedRemovals = removalsBefore;
                 cachedKey = expectedKey;
                 cachedEuicc = isEuiccResult;
                 checkedAt = SystemClock.elapsedRealtime();

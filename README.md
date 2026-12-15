@@ -48,6 +48,13 @@
 
 本项目是面向 Xiaomi / REDMI HyperOS 4（Android 15 / 16 / 17，SDK 35+）的系统级兼容层与桥接模块，将物理 SIM 卡槽 2 中符合 **GSMA SGP.22** 标准的可插拔实体 eUICC 卡（支持 EasyEUICC 的 **ESTKme、小白卡、携程/JoyTel 白卡、9eSIM、Xesim、5ber** 等，含无套餐空白卡）接入小米官方系统 LPA（`prebuilt/MIUIEsimLPA.apk`，未修改），使其可以扫码写卡与管理套餐。模块由 KernelSU / SukiSU / Magisk / APatch 模块与 LSPosed 模块两部分组成，控制应用提供 Material 3 与 Miuix 两种界面风格。
 
+### 未发布的变更（Nightly）
+
+1. 换卡后不再沿用旧卡的 EID、AID 与通道；指定 SE1 时，打开失败不再静默改用 SE0。
+2. 新增「eSIM 卡详情」「故障排查」两个页面和快捷设置磁贴。
+3. 其他应用或网页打开 `LPA:1$...` 链接时先显示服务器地址并请求确认；日志不再包含完整激活码。
+4. 正式版模块支持在 Root 管理器中检查更新（`updateJson`）。
+
 ### `v0.6.1` / `v0.6.0` 变更摘要
 
 1. 修复普通应用 UID 调用 `ACTION_MANAGE_EMBEDDED_SUBSCRIPTIONS` 被 Android 17 `EuiccUiDispatcherActivity` 拦截的问题（`v0.6.1`）：改为前台直接拉起 `ProfileListActivity`，以 `com.android.phone` 特权代理兜底。
@@ -83,7 +90,15 @@
 | 系统 | eSTK.me 使用 SE1 | 需要 | 为 eSTK.me 卡片选择 SE1；关闭时使用 SE0（标准 ISD-R）。切换后建议重启再管理套餐。 |
 | 个性化 | 显示测试标签页 | 不需要 | 在底部导航栏显示或隐藏「测试」页。 |
 
-设置页另提供「设备与 eUICC 状态」入口（设备信息、LPA 挂载、`EUICC` 特性声明、`defaultCardId`、`LPA://` 接管状态，下拉刷新）。未开启 eSIM 时系统显示「发现 eSIM 卡」为原厂设计，开启后变为「管理 eSIM」。
+设置页另提供以下入口，均可下拉刷新：
+
+- **设备与 eUICC 状态**：设备信息、LPA 挂载、`EUICC` 特性声明、`defaultCardId`、`LPA://` 接管状态。
+- **eSIM 卡详情**：剩余空间、固件与规范版本、默认 SM-DP+ 与 SM-DS 地址，以及待发送通知。可手动发送这些通知，运营商服务器据此得知套餐的安装、启用、停用或删除。
+- **故障排查**：按依赖顺序检查模块、元模块、LPA 挂载、两处钩子、卡片和 eSIM 开关，并给出第一个问题的处理办法；同时列出未能安装的钩子，可导出日志。
+
+「系统 eSIM」开关也可作为磁贴添加到快捷设置面板。
+
+未开启 eSIM 时系统显示「发现 eSIM 卡」为原厂设计，开启后变为「管理 eSIM」。
 
 ---
 
@@ -111,9 +126,9 @@
 
 **其他**
 
-- 语言：跟随系统 / English / 简体中文 / 繁體中文，按应用生效（Android 13+ 应用语言）。
+- 语言：跟随系统 / English / 简体中文 / 繁體中文 / 日本語，按应用生效（Android 13+ 应用语言）。
 - 显示测试标签页：在底部导航栏显示或隐藏「测试」页。
-- 隐藏入口：多次点击首页状态区域可打开诊断报告；在「关于」页多次点击标题区域可导出模块日志。
+- 隐藏入口：多次点击首页状态区域可打开诊断报告；在「关于」页多次点击标题区域可导出模块日志（「故障排查」页也有导出按钮）。
 
 ---
 
@@ -164,19 +179,25 @@
 ├── LICENSE                         # Apache License 2.0
 ├── README.md                       # 中英双语文档
 ├── build_module.py                 # KernelSU / SukiSU / Magisk 模块打包脚本
+├── module_src/                     # 可刷写模块的 Shell 脚本与配置
 ├── finalize_release.py             # 发布产物校验与 SHA-256 生成
 ├── prebuilt/
 │   └── MIUIEsimLPA.apk             # 未修改的小米 LPA（提取自官方 HyperOS 4 固件）
 └── probe/                          # Android Gradle 工程
     ├── app/                        # LSPosed 模块与控制应用 (io.github.jabe1122.esimh4probe)
     │   └── src/main/java/io/github/local/esimh4probe/
-    │       ├── CompatModule.java       # LibXposed 钩子、APDU 双通道桥接、控制 IPC
+    │       ├── CompatModule.java       # LibXposed 入口
+    │       ├── PhoneHooks.java         # com.android.phone 中的钩子与控制 IPC
+    │       ├── LpaHooks.java           # 小米 LPA 中的钩子
+    │       ├── OmapiBridge.java        # APDU 双通道桥接
     │       ├── CardTypeGuard.java      # Fail-closed ISD-R 探测与开关状态缓存
     │       ├── MainActivity.java       # 控制中心（Material 3 页面）
     │       ├── MainScreen.kt           # 控制中心（Miuix 页面：首页 / 测试 / 设置）
     │       ├── DashboardModel.java     # 两种风格共用的页面状态
     │       ├── TesterPage.java         # 测试页：模拟运营商写卡验证
-    │       ├── DeviceStatus*.*         # 设备与 eUICC 状态页
+    │       ├── InfoPage*.*             # 信息页的共用框架（两种风格）
+    │       ├── DeviceStatusActivity.java / EuiccInfoActivity.java / TroubleshootActivity.java
+    │       │                           # 设备状态、eSIM 卡详情、故障排查
     │       ├── About*.* / Licenses*.*  # 关于与开源许可页
     │       └── …                       # LPA:// 桥接、卡 2 订阅解析、日志导出等
     └── ui/                         # 共享 UI 模块 (io.github.local.esimh4ui)
@@ -202,14 +223,14 @@
 底部导航栏的「测试」页（可在设置中显示或隐藏）用于非破坏性验证：
 
 - 顶部横幅显示测试条件（LPA 特权挂载、`EuiccManager.isEnabled()`、卡槽 2 实体 eSIM），下拉刷新；
-- 默认使用模拟码 `LPA:1$test.esim.local$MOCK-TEST-001` 验证写卡授权弹窗 `DownloadConfirmDialogActivity`、控制台回调与 `LPA://` 跳转；
+- 默认使用模拟码 `LPA:1$test.esim.local$MOCK-TEST-001` 验证写卡授权弹窗 `DownloadConfirmDialogActivity`、控制台回调与 `LPA://` 跳转（会先出现来源确认）；
 - 含 `test.esim.local` 的激活码会被底层拦截，不写入卡片。
 
 ---
 
 ## 源码构建
 
-需要 Gradle 9（CI 使用 9.9.2）与 JDK 17+。默认构建经 R8 压缩的 release 包，签名信息配置在 `probe/local.properties` 的 `signing.*`（或 `SIGNING_*` 环境变量）：
+需要 Gradle 9（CI 使用 9.9.2）与 JDK 21。默认构建经 R8 压缩的 release 包，签名信息配置在 `probe/local.properties` 的 `signing.*`（或 `SIGNING_*` 环境变量）：
 
 ```bash
 gradle -p probe clean assembleRelease
@@ -224,6 +245,16 @@ gradle -p probe clean assembleDebug
 python build_module.py --debug
 python finalize_release.py --debug
 ```
+
+不依赖 Android 的逻辑（APDU、eUICC 信息解析、AID 选择、版本比较等）有单元测试，CI 在构建前运行：
+
+```bash
+gradle -p probe :app:testDebugUnitTest
+```
+
+**Nightly 构建**（`.github/workflows/nightly.yml`）：定时任务和推送只构建尚无 Nightly 的提交，手动触发总是构建。构建号（`versionCode`）为现有产物的最大编号加 1，跳过或失败的运行不占用编号，重复构建同一提交沿用原编号。
+
+**发布正式版**：正式版构建会额外产出 `update.json` 与 `changelog.md`。将两者与模块 ZIP（保持原文件名）一并附到 GitHub Release，Root 管理器才能检测到更新。
 
 ---
 
@@ -247,6 +278,13 @@ python finalize_release.py --debug
 ## Overview
 
 This project is a system-level compatibility and bridging module for Xiaomi and REDMI devices running **Xiaomi HyperOS 4 (Android 15 / 16 / 17, SDK 35+)**. It connects **GSMA SGP.22 removable eUICC cards** in **physical SIM Slot 2** (**ESTKme, Xiaobai, Ctrip/JoyTel, 9eSIM, Xesim, 5ber**, including zero-profile cards) to Xiaomi's unmodified stock LPA (`prebuilt/MIUIEsimLPA.apk`) for profile download and management. It ships as a KernelSU / SukiSU / Magisk / APatch module plus an LSPosed module; the control app offers both Material 3 and Miuix interfaces.
+
+### Unreleased changes (nightly)
+
+1. The EID, AID and channels of the previous card are no longer used after a card swap; when SE1 is selected, a failed attempt no longer falls back to SE0 silently.
+2. Adds the eSIM card details page, the troubleshooting page and a Quick Settings tile.
+3. When another app or a web page opens an `LPA:1$...` link, the app shows the server address and asks first; logs no longer contain full activation codes.
+4. Root managers can check for updates of stable module builds (`updateJson`).
 
 ### Changes in `v0.6.1` / `v0.6.0`
 
@@ -283,7 +321,15 @@ Open **HYPEROS4实体ESIM桥接** to view status and control the switches below:
 | System | eSTK.me uses SE1 | Required | Selects SE1 for eSTK.me cards; when off, SE0 (standard ISD-R) is used. Reboot before managing profiles after switching. |
 | Personalization | Show the Test tab | Not required | Shows or hides the Test tab in the bottom bar. |
 
-Settings also includes a **Device and eUICC status** entry (device info, LPA mounting, `EUICC` feature declaration, `defaultCardId`, `LPA://` interception state, pull to refresh). Before System eSIM is enabled, the system shows "eSIM found" by design; it changes to "Manage eSIM" once enabled.
+Settings also includes these pages, all with pull to refresh:
+
+- **Device and eUICC status**: device info, LPA mounting, `EUICC` feature declaration, `defaultCardId`, and `LPA://` interception state.
+- **eSIM card details**: free space, firmware and specification versions, default SM-DP+ and SM-DS addresses, and pending notifications. You can send the notifications by hand; they tell the carrier's server that a profile was installed, enabled, disabled or deleted.
+- **Troubleshooting**: checks the module, metamodule, LPA mounting, both sets of hooks, the card and the eSIM switch in the order they depend on each other, and says how to fix the first problem. It also lists hooks that could not be installed and can export logs.
+
+The System eSIM switch is also available as a Quick Settings tile.
+
+Before System eSIM is enabled, the system shows "eSIM found" by design; it changes to "Manage eSIM" once enabled.
 
 ---
 
@@ -311,9 +357,9 @@ The app has two interface styles, Material 3 and Miuix, switchable under Setting
 
 **Other**
 
-- Language: follow system, English, Simplified Chinese, or Traditional Chinese (per-app language, Android 13+).
+- Language: follow system, English, Simplified Chinese, Traditional Chinese, or Japanese (per-app language, Android 13+).
 - Show the Test tab: shows or hides the Test tab in the bottom bar.
-- Hidden entries: repeated taps on the status area on the home page open the diagnostics report; repeated taps on the header of the About page export module logs.
+- Hidden entries: repeated taps on the status area on the home page open the diagnostics report; repeated taps on the header of the About page export module logs (the troubleshooting page has a button for this too).
 
 ---
 
@@ -347,19 +393,25 @@ The app has two interface styles, Material 3 and Miuix, switchable under Setting
 ├── LICENSE                         # Apache License 2.0
 ├── README.md                       # Bilingual documentation
 ├── build_module.py                 # KernelSU / SukiSU / Magisk module packaging script
+├── module_src/                     # Shell scripts and configuration of the flashable module
 ├── finalize_release.py             # Artifact verification and SHA-256 generation
 ├── prebuilt/
 │   └── MIUIEsimLPA.apk             # Unmodified Xiaomi LPA extracted from stock HyperOS 4 firmware
 └── probe/                          # Android Gradle project
     ├── app/                        # LSPosed module and control app (io.github.jabe1122.esimh4probe)
     │   └── src/main/java/io/github/local/esimh4probe/
-    │       ├── CompatModule.java       # LibXposed hooks, APDU bridge, control IPC
+    │       ├── CompatModule.java       # LibXposed entry point
+    │       ├── PhoneHooks.java         # Hooks in com.android.phone, control IPC
+    │       ├── LpaHooks.java           # Hooks in the Xiaomi LPA
+    │       ├── OmapiBridge.java        # Dual-channel APDU bridge
     │       ├── CardTypeGuard.java      # Fail-closed ISD-R probing and switch state cache
     │       ├── MainActivity.java       # Control center (Material 3 pages)
     │       ├── MainScreen.kt           # Control center (Miuix pages: home / test / settings)
     │       ├── DashboardModel.java     # Page state shared by both styles
     │       ├── TesterPage.java         # Test tab: mock carrier provisioning
-    │       ├── DeviceStatus*.*         # Device and eUICC status page
+    │       ├── InfoPage*.*             # Shared frame of the information pages (both styles)
+    │       ├── DeviceStatusActivity.java / EuiccInfoActivity.java / TroubleshootActivity.java
+    │       │                           # Device status, eSIM card details, troubleshooting
     │       ├── About*.* / Licenses*.*  # About and open source licenses pages
     │       └── …                       # LPA:// bridge, slot 2 subscription parsing, log export
     └── ui/                         # Shared UI module (io.github.local.esimh4ui)
@@ -385,14 +437,14 @@ The app has two interface styles, Material 3 and Miuix, switchable under Setting
 The **Test** tab in the bottom bar (showable from settings) provides non-destructive verification:
 
 - The top banner shows test prerequisites (LPA privileged mounting, `EuiccManager.isEnabled()`, removable eUICC in Slot 2) with pull to refresh.
-- The default code `LPA:1$test.esim.local$MOCK-TEST-001` exercises the provisioning dialog `DownloadConfirmDialogActivity`, console callbacks, and `LPA://` routing.
+- The default code `LPA:1$test.esim.local$MOCK-TEST-001` exercises the provisioning dialog `DownloadConfirmDialogActivity`, console callbacks, and `LPA://` routing (which asks for confirmation first).
 - Activation codes containing `test.esim.local` are intercepted and never written to the card.
 
 ---
 
 ## Building from Source
 
-Requires Gradle 9 (CI uses 9.9.2) and JDK 17+. The default build is the R8-minified release, signed with the `signing.*` entries in `probe/local.properties` (or the `SIGNING_*` environment variables):
+Requires Gradle 9 (CI uses 9.9.2) and JDK 21. The default build is the R8-minified release, signed with the `signing.*` entries in `probe/local.properties` (or the `SIGNING_*` environment variables):
 
 ```bash
 gradle -p probe clean assembleRelease
@@ -407,6 +459,16 @@ gradle -p probe clean assembleDebug
 python build_module.py --debug
 python finalize_release.py --debug
 ```
+
+The logic that does not depend on Android (APDUs, eUICC info parsing, AID selection, version comparison and so on) has unit tests, which CI runs before each build:
+
+```bash
+gradle -p probe :app:testDebugUnitTest
+```
+
+**Nightly builds** (`.github/workflows/nightly.yml`): scheduled runs and pushes only build commits that have no nightly yet; manual runs always build. The build number (`versionCode`) is one higher than the highest number among the existing artifacts. Skipped and failed runs use up no number, and building a commit again keeps its number.
+
+**Publishing a stable release**: stable builds also produce `update.json` and `changelog.md`. Attach both to the GitHub Release together with the module ZIP under its original name, so that root managers can find the update.
 
 ---
 
