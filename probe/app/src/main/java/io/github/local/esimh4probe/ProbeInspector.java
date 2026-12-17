@@ -26,9 +26,10 @@ import org.json.JSONObject;
  * app_process CLI invocations remain lightweight and dependency-free).
  */
 public final class ProbeInspector {
-    static final String MODULE_VERSION = "v0.6.1";
-    static final int MODULE_VERSION_CODE = 601;
-    static final String TESTER_PKG = "io.github.local.esimh4tester";
+    static final String MODULE_VERSION = "v" + BuildConfig.VERSION_NAME;
+    static final int MODULE_VERSION_CODE = BuildConfig.VERSION_CODE;
+    /** Version and build number, as the app shows them. */
+    static final String MODULE_LABEL = MODULE_VERSION + " (" + MODULE_VERSION_CODE + ")";
     static final String LPA_PKG = "com.miui.euicc";
     static final Uri PHONE_CTRL_URI = Uri.parse("content://service-state");
     static final Uri LPA_PROVIDER_URI = Uri.parse("content://com.miui.euicc.provider");
@@ -48,6 +49,30 @@ public final class ProbeInspector {
     }
 
     private ProbeInspector() {}
+
+    /** True when the Xiaomi LPA runs as a system app with the eUICC privileges (overlay mounted). */
+    static boolean isLpaPrivMounted(PackageManager pm) {
+        try {
+            ApplicationInfo appInfo = pm.getApplicationInfo(LPA_PKG, 0);
+            if (appInfo == null || (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
+                return false;
+            }
+            return pm.checkPermission(PERM_BIND_EUICC, LPA_PKG) == PackageManager.PERMISSION_GRANTED
+                    && pm.checkPermission(PERM_SE_PRIVILEGED, LPA_PKG) == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Card ID of the default eUICC (hidden TelephonyManager API), or -1 when unavailable. */
+    static int defaultEuiccCardId(TelephonyManager tm) {
+        if (tm == null) return -1;
+        try {
+            return (int) TelephonyManager.class.getMethod("getCardIdForDefaultEuicc").invoke(tm);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
 
     static String getProp(String key, String def) {
         if (SYS_PROP_GET == null) return def;
@@ -219,14 +244,6 @@ public final class ProbeInspector {
                 out.put("lpaSourceDir", lpaSourceDir);
             }
 
-            boolean testerInstalled = false;
-            try {
-                pm.getPackageInfo(TESTER_PKG, 0);
-                testerInstalled = true;
-            } catch (Throwable ignored) {
-            }
-            out.put("testerInstalled", testerInstalled);
-
             boolean lpaBridgeCompEnabled = true;
             try {
                 ComponentName bridgeComp = new ComponentName(
@@ -327,7 +344,7 @@ public final class ProbeInspector {
             if (eid == null || !eid.matches("[0-9]{32}")) {
                 throw new IllegalStateException("EID unavailable");
             }
-            System.out.println("EID_SHA256=" + EuiccCardReader.hash(eid));
+            System.out.println("EID_SHA256=" + Apdu.hash(eid));
             System.exit(0);
             return;
         }

@@ -1,12 +1,24 @@
 name: Nightly Build
 
-# Builds the signed compat and tester APKs and the flashable module, and
-# uploads each of them as a workflow artifact. The run summary lists their
-# SHA-256 checksums.
+# Builds the signed, R8-minified release compat APKs (universal, arm64-v8a and
+# armeabi-v7a splits) and the flashable module, and uploads each of them as a workflow artifact, together
+# with the R8 mapping file that decodes their stack traces. The run summary
+# lists their SHA-256 checksums.
 #
-# - The scheduled run builds main once a day, and skips when main has no new
-#   commits since the last nightly artifacts were uploaded.
-# - Running the workflow by hand always builds the branch it runs on.
+# - The scheduled run (main, once a day) and pushes build new commits only. They
+#   skip a commit that a nightly module artifact was already built from, on any
+#   branch, until that artifact expires.
+# - Running the workflow by hand, or running a job again, always builds. Tick
+#   "Build debug APKs" to build the debug APKs instead (not minified, so there
+#   is no mapping file). Debug builds are not counted as nightlies in the check
+#   for new commits.
+# - The build number (versionCode) is one higher than the highest number among
+#   the module artifacts, so only real builds count. Building a commit again
+#   keeps its number. Two branches that build at the same time can get the same
+#   number.
+# - Stable builds also upload update.json and changelog.md. Attach both to the
+#   GitHub Release, next to the module zip under its original name, so that
+#   root managers can offer the update.
 #
 # Secrets:
 # - SIGNING_KEYSTORE_BASE64: the keystore (.jks), base64-encoded
@@ -14,26 +26,62 @@ name: Nightly Build
 # - SERVERCHAN_SENDKEY (optional): a ServerChan Max send key (scx-...)
 
 on:
+  workflow_call:
+    inputs:
+      debug:
+        type: boolean
+        default: false
+      release:
+        description: Build stable artifacts with the project version code
+        type: boolean
+        default: false
+    secrets:
+      SIGNING_KEYSTORE_BASE64:
+        required: true
+      SIGNING_STORE_PASSWORD:
+        required: true
+      SIGNING_KEY_ALIAS:
+        required: true
+      SIGNING_KEY_PASSWORD:
+        required: true
+      SERVERCHAN_SENDKEY:
+        required: false
+  release:
+    types: [published]
+  push:
+    branches:
+      - main
+      - feat/*
   schedule:
     - cron: "0 3 * * *" # 每天 3:00（哥本哈根时间）构建一次
       timezone: "Europe/Copenhagen"
   workflow_dispatch:
+    inputs:
+      debug:
+        description: Build debug APKs instead of the R8-minified release APKs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: nightly
+  group: build-${{ github.workflow }}-${{ github.ref }}-${{ inputs.release || github.event_name == 'release' }}
   cancel-in-progress: false
 
 env:
-  GRADLE_VERSION: "8.14.3"
+  # AGP 9.5 needs Gradle 9; this is the version the Miuix main branch uses
+  GRADLE_VERSION: "9.9.2"
   MODULE_PREFIX: XiaomiEsimLPA-HyperOS4-
 
 jobs:
   nightly:
     runs-on: ubuntu-latest
+    env:
+      # Scheduled runs have no inputs, so they always build the release
+      BUILD_TYPE: ${{ inputs.debug && 'debug' || 'release' }}
+      RELEASE_BUILD: ${{ inputs.release || github.event_name == 'release' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -46,19 +94,58 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The newest module artifact that has not expired marks the previous nightly
-          previous="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '
-            [.artifacts[]
-              | select((.expired | not) and (.name | startswith(env.MODULE_PREFIX)) and (.name | contains("-nightly.")))]
-            | first | .workflow_run.head_sha // ""')"
+          # One line per module artifact, newest first: kind, build number, expired, commit.
+          # Builds named after their date (older workflow versions) do not match.
+          list="$RUNNER_TEMP/artifacts.tsv"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '
+            .artifacts[]
+            | select(.name | startswith(env.MODULE_PREFIX))
+            | (.name | capture("-(?<kind>nightly|nightly-debug)\\.(?<number>[0-9]{1,7})\\.zip$")) as $build
+            | [$build.kind, $build.number, .expired, .workflow_run.head_sha] | @tsv' > "$list"
+
+          # The summary lists the commits since the newest nightly in this branch's history
+          previous=""
+          while IFS=$'\t' read -r kind _ _ sha; do
+            [ "$kind" = "nightly" ] && [ "$sha" != "$GITHUB_SHA" ] || continue
+            if git merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
+              previous="$sha"
+              break
+            fi
+          done < "$list"
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$previous" = "$GITHUB_SHA" ]; then
-            echo "The last nightly already builds ${GITHUB_SHA:0:7}; skipping."
+
+          built="$(awk -F '\t' -v sha="$GITHUB_SHA" \
+            '$1 == "nightly" && $3 == "false" && $4 == sha { print $2; exit }' "$list")"
+          if [ -n "$built" ] && [ "$RELEASE_BUILD" != "true" ] && [ "$GITHUB_RUN_ATTEMPT" = "1" ] \
+              && { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; }; then
+            message="Skipped: nightly $built already builds ${GITHUB_SHA:0:7}."
+            echo "$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Skipped: the last nightly already builds \`${GITHUB_SHA:0:7}\`." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+          # Stable builds use the version code of the project
+          [ "$RELEASE_BUILD" = "true" ] && exit 0
+          # A commit keeps its number when it is built again; a new commit gets the next one.
+          # Skipped and failed runs use up no number.
+          number="$(awk -F '\t' -v sha="$GITHUB_SHA" '$4 == sha { print $2; exit }' "$list")"
+          if [ -z "$number" ]; then
+            last="$(cut -f 2 "$list" | sort -n | tail -n 1)"
+            # Without any earlier build on record the run number is still higher than all of them
+            number="$(( ${last:-$((599 + GITHUB_RUN_NUMBER))} + 1 ))"
+          fi
+          echo "Build number: $number"
+          echo "BUILD_VERSION_CODE=$number" >> "$GITHUB_ENV"
+
+      - name: Check module scripts
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          scripts=(module_src/*.sh module_src/META-INF/com/google/android/update-binary)
+          # Errors stop the build; warnings are only printed
+          shellcheck -s sh --severity=warning "${scripts[@]}" || true
+          shellcheck -s sh --severity=error "${scripts[@]}"
 
       - name: Set up JDK 21
         if: steps.check.outputs.skip == 'false'
@@ -72,6 +159,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Run unit tests
+        if: steps.check.outputs.skip == 'false'
+        run: gradle -p probe --no-daemon :app:testDebugUnitTest
 
       - name: Restore signing key
         if: steps.check.outputs.skip == 'false'
@@ -92,6 +183,13 @@ jobs:
           base64 -d <<< "$SIGNING_KEYSTORE_BASE64" > "$keystore"
           echo "SIGNING_STORE_FILE=$keystore" >> "$GITHUB_ENV"
 
+      - name: Write About page data
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The repository (fork or original), the commit and the contributors with their avatars
+        run: .github/scripts/about_info.sh
+
       - name: Build APKs
         id: build
         if: steps.check.outputs.skip == 'false'
@@ -100,10 +198,10 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          gradle -p probe --no-daemon clean assembleDebug
+          gradle -p probe --no-daemon clean "assemble${BUILD_TYPE^}"
 
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
-          for apk in probe/app/build/outputs/apk/debug/app-debug.apk probe/tester/build/outputs/apk/debug/tester-debug.apk; do
+          for apk in probe/app/build/outputs/apk/"$BUILD_TYPE"/*-{universal,arm64-v8a,armeabi-v7a}-"$BUILD_TYPE".apk; do
             certs="$("$apksigner" verify --print-certs "$apk")"
             if grep -q "CN=Android Debug" <<< "$certs"; then
               echo "::error title=Wrong signing key::$apk is signed with the debug key."
@@ -114,9 +212,16 @@ jobs:
           done
           echo "cert=$cert" >> "$GITHUB_OUTPUT"
 
-          version="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' probe/app/build.gradle.kts | head -n 1)"
+          metadata="probe/app/build/outputs/apk/$BUILD_TYPE/output-metadata.json"
+          version="$(jq -r '.elements[0].versionName' "$metadata")"
+          code="$(jq -r '.elements[0].versionCode' "$metadata")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "name=v${version}-nightly.$(TZ=Europe/Copenhagen date +%Y%m%d).${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # Debug and stable artifacts are excluded from nightly update checks.
+          suffix="nightly"
+          [ "$BUILD_TYPE" = "debug" ] && suffix="nightly-debug"
+          [ "$RELEASE_BUILD" = "true" ] && suffix="stable"
+          echo "name=v${version}-${suffix}.${code}" >> "$GITHUB_OUTPUT"
 
       - name: Package module
         id: package
@@ -124,22 +229,51 @@ jobs:
         env:
           NAME: ${{ steps.build.outputs.name }}
           VERSION: ${{ steps.build.outputs.version }}
+          CODE: ${{ steps.build.outputs.code }}
         run: |
           out="$RUNNER_TEMP/out"
           dist="$RUNNER_TEMP/dist"
-          python3 build_module.py --output-dir "$out"
+          if [ "$BUILD_TYPE" = "debug" ]; then
+            python3 build_module.py --output-dir "$out" --debug
+          else
+            python3 build_module.py --output-dir "$out"
+          fi
           mkdir -p "$dist"
           module="$dist/${MODULE_PREFIX}${NAME}.zip"
-          compat="$dist/Xiaomi-eSIM-Compat-${NAME}.apk"
-          tester="$dist/Xiaomi-eSIM-Tester-${NAME}.apk"
           cp "$out/${MODULE_PREFIX}v${VERSION}.zip" "$module"
-          cp probe/app/build/outputs/apk/debug/app-debug.apk "$compat"
-          cp probe/tester/build/outputs/apk/debug/tester-debug.apk "$tester"
-          {
-            echo "module=$module"
-            echo "compat=$compat"
-            echo "tester=$tester"
-          } >> "$GITHUB_OUTPUT"
+          echo "module=$module" >> "$GITHUB_OUTPUT"
+          # Gradle splits the APKs by ABI
+          for abi in universal arm64-v8a armeabi-v7a; do
+            file="$dist/Xiaomi-eSIM-Compat-${NAME}-${abi}.apk"
+            cp "probe/app/build/outputs/apk/$BUILD_TYPE/app-$abi-$BUILD_TYPE.apk" "$file"
+            echo "compat_${abi//-/_}=$file" >> "$GITHUB_OUTPUT"
+          done
+
+          # Root managers read update.json from the latest release (updateJson in module.prop)
+          if [ "$RELEASE_BUILD" = "true" ]; then
+            latest="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download"
+            jq -n --arg version "v$VERSION" --argjson code "$CODE" \
+              --arg zip "$latest/$(basename "$module")" --arg changelog "$latest/changelog.md" \
+              '{version: $version, versionCode: $code, zipUrl: $zip, changelog: $changelog}' > "$dist/update.json"
+            since="$(git describe --tags --match 'v[0-9]*' --match '[0-9]*-v*' --abbrev=0 HEAD^ 2>/dev/null || true)"
+            {
+              echo "# v$VERSION"
+              echo
+              git log --no-merges --format='- %s' -n 50 "${since:+$since..}HEAD"
+            } > "$dist/changelog.md"
+            echo "update_json=$dist/update.json" >> "$GITHUB_OUTPUT"
+            echo "changelog=$dist/changelog.md" >> "$GITHUB_OUTPUT"
+          fi
+
+          # R8 mapping files, to decode stack traces (retrace) from a release build
+          if [ "$BUILD_TYPE" = "release" ]; then
+            mapping="$dist/Xiaomi-eSIM-mapping-${NAME}.zip"
+            staging="$RUNNER_TEMP/mapping"
+            mkdir -p "$staging/compat"
+            cp probe/app/build/outputs/mapping/release/mapping.txt "$staging/compat/"
+            (cd "$staging" && zip -qr "$mapping" compat)
+            echo "mapping=$mapping" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload module
         id: upload-module
@@ -150,22 +284,58 @@ jobs:
           path: ${{ steps.package.outputs.module }}
           if-no-files-found: error
 
-      - name: Upload compat APK
-        id: upload-compat
+      - name: Upload compat APK (universal)
+        id: upload-compat-universal
         if: steps.check.outputs.skip == 'false'
         uses: actions/upload-artifact@v7
         with:
           archive: false
-          path: ${{ steps.package.outputs.compat }}
+          path: ${{ steps.package.outputs.compat_universal }}
           if-no-files-found: error
 
-      - name: Upload tester APK
-        id: upload-tester
+      - name: Upload compat APK (arm64-v8a)
+        id: upload-compat-arm64-v8a
         if: steps.check.outputs.skip == 'false'
         uses: actions/upload-artifact@v7
         with:
           archive: false
-          path: ${{ steps.package.outputs.tester }}
+          path: ${{ steps.package.outputs.compat_arm64_v8a }}
+          if-no-files-found: error
+
+      - name: Upload compat APK (armeabi-v7a)
+        id: upload-compat-armeabi-v7a
+        if: steps.check.outputs.skip == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.compat_armeabi_v7a }}
+          if-no-files-found: error
+
+      - name: Upload R8 mapping
+        id: upload-mapping
+        if: steps.check.outputs.skip == 'false' && env.BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.mapping }}
+          if-no-files-found: error
+
+      - name: Upload update.json
+        id: upload-update-json
+        if: steps.check.outputs.skip == 'false' && env.RELEASE_BUILD == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.update_json }}
+          if-no-files-found: error
+
+      - name: Upload changelog
+        id: upload-changelog
+        if: steps.check.outputs.skip == 'false' && env.RELEASE_BUILD == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.changelog }}
           if-no-files-found: error
 
       - name: Write summary
@@ -175,25 +345,46 @@ jobs:
           CERT: ${{ steps.build.outputs.cert }}
           PREVIOUS: ${{ steps.check.outputs.previous }}
           MODULE: ${{ steps.package.outputs.module }}
-          COMPAT: ${{ steps.package.outputs.compat }}
-          TESTER: ${{ steps.package.outputs.tester }}
+          COMPAT_UNIVERSAL: ${{ steps.package.outputs.compat_universal }}
+          COMPAT_ARM64: ${{ steps.package.outputs.compat_arm64_v8a }}
+          COMPAT_ARMV7: ${{ steps.package.outputs.compat_armeabi_v7a }}
+          MAPPING: ${{ steps.package.outputs.mapping }}
+          UPDATE_JSON: ${{ steps.package.outputs.update_json }}
+          UPDATE_JSON_URL: ${{ steps.upload-update-json.outputs.artifact-url }}
+          CHANGELOG: ${{ steps.package.outputs.changelog }}
+          CHANGELOG_URL: ${{ steps.upload-changelog.outputs.artifact-url }}
           MODULE_URL: ${{ steps.upload-module.outputs.artifact-url }}
-          COMPAT_URL: ${{ steps.upload-compat.outputs.artifact-url }}
-          TESTER_URL: ${{ steps.upload-tester.outputs.artifact-url }}
+          COMPAT_UNIVERSAL_URL: ${{ steps.upload-compat-universal.outputs.artifact-url }}
+          COMPAT_ARM64_URL: ${{ steps.upload-compat-arm64-v8a.outputs.artifact-url }}
+          COMPAT_ARMV7_URL: ${{ steps.upload-compat-armeabi-v7a.outputs.artifact-url }}
+          MAPPING_URL: ${{ steps.upload-mapping.outputs.artifact-url }}
         run: |
           row() {
             printf '| [%s](%s) | %s | `%s` |\n' "$(basename "$1")" "$2" "$(du -h "$1" | cut -f 1)" "$(sha256sum "$1" | cut -d ' ' -f 1)"
           }
           {
-            echo "## Nightly $NAME"
+            echo "## Build $NAME"
             echo
-            echo "Built from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA:0:7}\`. This is an untested development build."
+            echo "Built from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA:0:7}\`."
             echo
             echo "| File | Size | SHA-256 |"
             echo "| --- | --- | --- |"
             row "$MODULE" "$MODULE_URL"
-            row "$COMPAT" "$COMPAT_URL"
-            row "$TESTER" "$TESTER_URL"
+            row "$COMPAT_UNIVERSAL" "$COMPAT_UNIVERSAL_URL"
+            row "$COMPAT_ARM64" "$COMPAT_ARM64_URL"
+            row "$COMPAT_ARMV7" "$COMPAT_ARMV7_URL"
+            if [ -n "$UPDATE_JSON" ]; then
+              row "$UPDATE_JSON" "$UPDATE_JSON_URL"
+              row "$CHANGELOG" "$CHANGELOG_URL"
+            fi
+            if [ -n "$MAPPING" ]; then
+              row "$MAPPING" "$MAPPING_URL"
+              echo
+              echo "The APKs are R8-minified release builds. Decode their stack traces with the mapping zip (\`retrace compat/mapping.txt stacktrace.txt\`)."
+            else
+              echo
+              echo "The APKs are **debug builds** (not minified), built by hand. They are not counted as nightlies."
+            fi
             echo
             echo "APK signing certificate SHA-256: \`$CERT\`"
             if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$PREVIOUS" HEAD 2>/dev/null; then
@@ -206,14 +397,15 @@ jobs:
 
       - name: Send ServerChan push
         # Push when the nightly was uploaded or the run failed, not when it was skipped
-        if: ${{ !cancelled() && (failure() || steps.upload-tester.outcome == 'success') }}
+        if: ${{ !cancelled() && (failure() || steps.upload-compat-armeabi-v7a.outcome == 'success') }}
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           JOB_STATUS: ${{ job.status }}
           NAME: ${{ steps.build.outputs.name }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
           PACKAGE_OUTCOME: ${{ steps.package.outcome }}
-          UPLOAD_OUTCOME: ${{ steps.upload-tester.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload-compat-armeabi-v7a.outcome }}
+          MAPPING_OUTCOME: ${{ steps.upload-mapping.outcome }}
         run: |
           repo="${GITHUB_REPOSITORY#*/}"
           if [ "$JOB_STATUS" = "success" ]; then
@@ -225,13 +417,13 @@ jobs:
               export SHORT="$repo: Could not build the APKs"
             elif [ "$PACKAGE_OUTCOME" = "failure" ]; then
               export SHORT="$repo: Could not package the module"
-            elif [ "$UPLOAD_OUTCOME" != "success" ]; then
+            elif [ "$UPLOAD_OUTCOME" != "success" ] || [ "$MAPPING_OUTCOME" = "failure" ]; then
               export SHORT="$repo: Could not upload the artifacts"
             else
               export SHORT="$repo: The nightly workflow failed"
             fi
           fi
-          export DESP="- Build: \`${NAME:-unknown}\`
+          export DESP="- Build: \`${NAME:-unknown}\` ($BUILD_TYPE)
           - Commit: \`${GITHUB_SHA:0:7}\` on \`$GITHUB_REF_NAME\`
           - Trigger: \`$GITHUB_EVENT_NAME\`
           - APKs: \`${BUILD_OUTCOME:-skipped}\`

@@ -1,4 +1,4 @@
-# 小米 HyperOS 4 可插拔实体 eSIM（ESTKme / 小白卡 / 9eSIM 等）系统级适配与桥接方案
+# 小米 HyperOS 4 可插拔实体 eSIM（ESTKme / 小白卡 / 9eSIM 等）适配与桥接
 # HyperOS 4 Removable Physical eSIM (ESTKme / EasyEUICC-Compatible) Adaptation (`v0.6.1`)
 
 [![Version](https://img.shields.io/badge/Version-v0.6.1-brightgreen.svg)]()
@@ -12,273 +12,471 @@
 ## 目录 / Table of Contents
 
 - [中文说明文档](#中文说明文档)
-  - [项目概览与 v0.6.1 更新亮点](#项目概览与-v061-更新亮点)
-  - [⚠️ KernelSU / SukiSU 用户必读：元模块选型与 umount 免疫机制](#️-kernelsu--sukisu-用户必读元模块选型与-umount-免疫机制)
-  - [Material 3 控制中心与 7 项功能开关说明](#material-3-控制中心与-7-项功能开关说明)
-  - [实体 eSIM 卡适配核心原理](#实体-esim-卡适配核心原理)
-  - [安全架构与测试红线约束](#安全架构与测试红线约束)
-  - [支持设备、系统与实体卡列表](#支持设备系统与实体卡列表)
-  - [仓库与模块架构](#仓库与模块架构)
-  - [安装与部署指南](#安装与部署指南)
-  - [模拟测试框架与非破坏性验证](#模拟测试框架与非破坏性验证)
-  - [源码构建指南](#源码构建指南)
-  - [安全须知与免责声明](#安全须知与免责声明)
-  - [开源协议与参与贡献](#开源协议与参与贡献)
+  - [项目概览](#项目概览)
+  - [元模块选型与 umount 免疫](#元模块选型与-umount-免疫)
+  - [控制中心与功能开关](#控制中心与功能开关)
+  - [界面与个性化设置](#界面与个性化设置)
+  - [实体 eSIM 适配原理](#实体-esim-适配原理)
+  - [安全约束](#安全约束)
+  - [支持设备与实体卡](#支持设备与实体卡)
+  - [仓库结构](#仓库结构)
+  - [安装与部署](#安装与部署)
+  - [模拟测试](#模拟测试)
+  - [源码构建](#源码构建)
+  - [免责声明](#免责声明)
+  - [开源协议](#开源协议)
 - [English Documentation](#english-documentation)
-  - [Overview & What's New in v0.6.1](#overview--whats-new-in-v061)
-  - [⚠️ KernelSU / SukiSU Metamodule Selection & umount Immunity](#️-kernelsu--sukisu-metamodule-selection--umount-immunity)
-  - [Material Design 3 Control Panel & Feature Switches](#material-design-3-control-panel--feature-switches)
+  - [Overview](#overview)
+  - [Metamodule Selection and umount Immunity](#metamodule-selection-and-umount-immunity)
+  - [Control Center and Feature Switches](#control-center-and-feature-switches)
+  - [Appearance and Personalization Settings](#appearance-and-personalization-settings)
   - [Core Adaptation Principles](#core-adaptation-principles)
-  - [Security Architecture & Safety Red Lines](#security-architecture--safety-red-lines)
-  - [Supported Devices, OS & Removable eSIM Cards](#supported-devices-os--removable-esim-cards)
-  - [Installation & Deployment Guide](#installation--deployment-guide)
+  - [Safety Constraints](#safety-constraints)
+  - [Supported Devices and Cards](#supported-devices-and-cards)
+  - [Repository Layout](#repository-layout)
+  - [Installation](#installation)
+  - [Mock Testing](#mock-testing)
   - [Building from Source](#building-from-source)
+  - [Disclaimer](#disclaimer)
   - [License](#license)
 
 ---
 
 # 中文说明文档
 
-## 项目概览与 `v0.6.1` 更新亮点
+## 项目概览
 
-**小米 HyperOS 4 可插拔实体 eSIM 适配与桥接方案（`v0.6.1`）** 是一套面向 Xiaomi / REDMI 澎湃 HyperOS 4（Android 15 / 16 / 17，API 35+）的开源系统级兼容层与桥接模块，专门解决各类符合 **GSMA SGP.22 标准的可插拔实体 eUICC 卡**（支持 EasyEUICC 的 **ESTKme、小白卡、携程/JoyTel 白卡、9eSIM、Xesim、5ber** 等，含零套餐全新空白卡）在国行双实体卡槽小米/红米机型上无法直接使用小米官方系统原生 LPA 写卡与管理套餐的难题。
+本项目是面向 Xiaomi / REDMI HyperOS 4（Android 15 / 16 / 17，SDK 35+）的系统级兼容层与桥接模块，将物理 SIM 卡槽 2 中符合 **GSMA SGP.22** 标准的可插拔实体 eUICC 卡（支持 EasyEUICC 的 **ESTKme、小白卡、携程/JoyTel 白卡、9eSIM、Xesim、5ber** 等，含无套餐空白卡）接入小米官方系统 LPA（`prebuilt/MIUIEsimLPA.apk`，未修改），使其可以扫码写卡与管理套餐。模块由 KernelSU / SukiSU / Magisk / APatch 模块与 LSPosed 模块两部分组成，控制应用提供 Material 3 与 Miuix 两种界面风格。
 
-### `v0.6.1` / `v0.6.0` 核心升级内容
-1. **免 Root 一键直达小米原生 eSIM 管理页修复（`v0.6.1`）**：
-   - 修复普通应用 UID 调用 `ACTION_MANAGE_EMBEDDED_SUBSCRIPTIONS` 被 Android 17 `EuiccUiDispatcherActivity` 拦截 `MODIFY_PHONE_STATE` 权限而误报挂载未生效的问题，改为前台直接拉起小米原生 `ProfileListActivity` 并辅以 `com.android.phone` 特权代理兜底与系统 eSIM 未开启时的一键唤醒确认弹窗。
-2. **全新 Material Design 3 Expressive 动态取色界面与专属自适应图标**：
-   - 采用最新 Android 15–17 **Material You (`Monet`) 壁纸动态取色**、Edge-to-Edge 沉浸式系统栏、深浅色模式自适应、分段圆角设置卡片（`24dp`/`6dp`）以及带状态指示图标（`✓`/`✕`）的自定义高帧率胶囊开关。
-   - 结合软件功能全新设计 **「物理卡槽 SIM2 → 无线 eSIM 桥接」自适应应用图标**，完整支持 Android 13–17 桌面主题单色图标（`monochrome`）。
-3. **SukiSU Ultra / KernelSU `ksu_handle_umount` 内核卸载自动免疫（双层驻留架构）**：
-   - 彻底解决 SukiSU Ultra / KernelSU 默认对普通应用（如系统相册、相机、浏览器）执行内核挂载卸载（`ksu_handle_umount: unmounting: /product/priv-app`）导致**从相册选择二维码写卡或外部拉起写卡时闪退**的问题。
-   - 模块在严格确认 `/product/priv-app/MIUIEsimLPA` 系统特权挂载（`FLAG_SYSTEM`）已生效后，自动同步 `/data/app` 系统更新层（`SYSTEM | UPDATED_SYSTEM_APP`）：既 100% 保留特权权限，又让 APK 实体文件常驻 `/data/app`，无需手动为相册等应用逐一关闭「卸载模块」即可丝滑扫码选图写卡；关闭模块时通过 `pm uninstall-system-updates` 自动无损剥离。
-4. **7 项模块化独立功能开关（含 4 项免 Root 实时热切换）**：
-   - 日常切换系统 eSIM、开关第三方运营商一键写卡桥接、释放或接管 `LPA://` 激活码链接（方便与 EasyLPAC 等工具共存）、开关系统设置提示文案修正均通过电话框架安全 IPC 实时生效，**日常打开应用与切换核心功能零 Root 弹窗打扰**。
-5. **Android 17 预编译框架资源文案修正增强与元模块选型指引**：
-   - 同时覆盖 `Resources.getString` 与 `Resources.getText` 钩子，适配 Android 17 `boot-framework.oat` 内联调用；新增针对澎湃 OS 4 原厂多层 `overlayfs` 分区的 **`Hybrid Mount` / `meta-overlayfs`** 元模块选型检测与引导。
+### 未发布的变更（Nightly）
 
----
+1. 换卡后不再沿用旧卡的 EID、AID 与通道；指定 SE1 时，打开失败不再静默改用 SE0。
+2. 新增「eSIM 卡详情」「故障排查」两个页面和快捷设置磁贴。
+3. 其他应用或网页打开 `LPA:1$...` 链接时先显示服务器地址并请求确认；日志不再包含完整激活码。
+4. 正式版模块支持在 Root 管理器中检查更新（`updateJson`）。
 
-## ⚠️ KernelSU / SukiSU 用户必读：元模块选型与 `umount` 免疫机制
+### `v0.6.1` / `v0.6.0` 变更摘要
 
-> **特权挂载要求**：原版未修改的 `MIUIEsimLPA.apk`（`com.miui.euicc`）必须先通过 `/product/priv-app/MIUIEsimLPA/MIUIEsimLPA.apk` 及 `/product/etc/permissions/privapp-permissions-euicc.xml` 完成系统特权挂载，才能获得 `FLAG_SYSTEM`、`BIND_EUICC_SERVICE`、`SECURE_ELEMENT_PRIVILEGED_OPERATION` 与 `MODIFY_PHONE_STATE` 权限。
-
-1. **元模块选型建议（强烈推荐 `Hybrid Mount` 或 `meta-overlayfs`）**：
-   - 小米澎湃 HyperOS 4 的 `/product` 等系统分区原厂即采用多层 `overlayfs` 结构。实测表明部分环境下 **`Magic Mount-rs` 会出现挂载不完全**（表现为移动网络出现「发现 eSIM 卡」但点击无响应、`lpaPrivMounted=false`）。
-   - **KernelSU / SukiSU Ultra 用户请优先安装并启用 `Hybrid Mount` 或 `meta-overlayfs` 元模块**，重启确保 `/data/adb/metamodule` 生效后再启用本模块。
-2. **内核 `umount` 卸载免疫说明**：
-   - 当 `/product/priv-app` 特权挂载生效后，`v0.6.1` 默认自动开启 **「SukiSU / KernelSU 挂载卸载免疫」**（双层驻留），防止相册选二维码时因内核卸载 `/product/priv-app` 引发闪退。
-3. **Magisk（v20.4+）与 APatch 用户**：自带系统挂载能力，直接刷入即可。
+1. 修复普通应用 UID 调用 `ACTION_MANAGE_EMBEDDED_SUBSCRIPTIONS` 被 Android 17 `EuiccUiDispatcherActivity` 拦截的问题（`v0.6.1`）：改为前台直接拉起 `ProfileListActivity`，以 `com.android.phone` 特权代理兜底。
+2. 新增 Material 3 与 Miuix 双界面、主题与语言设置、设备与 eUICC 状态页、开源许可页与模拟测试页。
+3. SukiSU / KernelSU `ksu_handle_umount` 免疫：确认 `/product/priv-app` 特权挂载后同步 `/data/app` 更新层，避免从相册选图写卡时闪退。
+4. 功能开关共 7 项，其中 5 项免 Root；核心开关通过电话框架 IPC 实时生效，日常使用不触发 Root 提示。
+5. 同时钩住 `Resources.getString` 与 `Resources.getText`，适配 Android 17 `boot-framework.oat`；增加元模块选型检测与提示。
 
 ---
 
-## Material 3 控制中心与 7 项功能开关说明
+## 元模块选型与 umount 免疫
 
-打开桌面 **「HYPEROS4实体ESIM桥接」** 即可查看实时硬件健康网格并控制以下功能：
+> 特权挂载要求：未修改的 `MIUIEsimLPA.apk`（`com.miui.euicc`）需通过 `/product/priv-app/MIUIEsimLPA/MIUIEsimLPA.apk` 与 `/product/etc/permissions/privapp-permissions-euicc.xml` 完成系统特权挂载，以获得 `FLAG_SYSTEM`、`BIND_EUICC_SERVICE`、`SECURE_ELEMENT_PRIVILEGED_OPERATION` 与 `MODIFY_PHONE_STATE` 权限。
 
-| 分组 | 开关名称 | 是否需要 Root | 功能说明 |
+1. **元模块选型**：HyperOS 4 的 `/product` 等分区为多层 `overlayfs` 结构，`Magic Mount-rs` 在部分环境下挂载不完整（表现为移动网络出现「发现 eSIM 卡」但点击无响应、`lpaPrivMounted=false`）。KernelSU / SukiSU 用户建议先启用 `Hybrid Mount` 或 `meta-overlayfs` 元模块并重启，再启用本模块。
+2. **umount 免疫**：特权挂载生效后默认开启「挂载卸载免疫」（`/data/app` 更新层同步），防止其他应用命名空间卸载 `/product/priv-app` 时导致选图写卡闪退。
+3. **Magisk（v20.4+）与 APatch**：自带系统挂载能力，直接刷入即可。
+
+---
+
+## 控制中心与功能开关
+
+打开桌面 **「HYPEROS4实体ESIM桥接」** 查看状态并控制以下开关：
+
+| 分组 | 开关 | Root | 说明 |
 |---|---|---|---|
-| **主服务横幅** | **实体 eSIM 桥接总开关** | 需 Root 授权 | 一键启停底层模块模式（与 Root 管理器 `Action` 按钮等效同步）。 |
-| **核心功能开关** | **开启系统 eSIM（同步卡槽 2）** | 免 Root 实时生效 | 与系统「移动网络 → 开启 eSIM」双向实时同步，直接控制物理卡槽 2 供电与射频唤醒。 |
-| **核心功能开关** | **运营商 App 一键写卡授权桥接** | 免 Root 实时生效 | 允许无系统特权签名的漫游/运营商 App 调用 `EuiccManager` 拉起小米原生写卡确认弹窗。 |
-| **核心功能开关** | **接管 LPA:// 激活链接与扫码动作** | 免 Root 实时生效 | 开启时点击 `LPA:1$...` 链接自动拉起小米写卡页；关闭后释放拦截，可交由 EasyLPAC / NekokoLPA 处理。 |
-| **核心功能开关** | **系统设置 eSIM 提示文案修正** | 免 Root 实时生效 | 将澎湃 OS 原厂“打开后 eSIM 将替换 SIM 卡 2”修正为符合实体 eSIM 卡逻辑的同步说明（注：未开启 eSIM 时系统显示“发现 eSIM 卡”为小米原厂正常设计，开启后即变为“管理 eSIM”）。 |
-| **内核与组件** | **SukiSU / KernelSU 挂载卸载免疫** | 需 Root 授权 | 在特权挂载之上同步 `/data/app` 更新层，彻底免疫 `ksu_handle_umount` 导致的选图写卡闪退。 |
-| **内核与组件** | **桌面保留「模拟写卡测试」工具** | 需 Root 授权 | 按需在桌面保留或隐藏独立的「eSIM 模拟写卡测试」验证工具图标，保持桌面整洁。 |
+| 桥接 | 实体 eSIM 桥接总开关 | 需要 | 启停模块模式，与 Root 管理器的 `Action` 按钮同步。 |
+| 功能 | 系统 eSIM（同步卡槽 2） | 不需要 | 与「移动网络 → 开启 eSIM」双向同步，控制卡槽 2 供电。 |
+| 功能 | 运营商应用写卡 | 不需要 | 允许无系统特权签名的运营商 / 漫游应用调用 `EuiccManager` 打开写卡确认弹窗。 |
+| 功能 | 打开 LPA:// 链接 | 不需要 | 开启时 `LPA:1$...` 激活链接由小米写卡页打开；关闭后交由 EasyLPAC 等应用处理。 |
+| 功能 | 修正设置中的 eSIM 文案 | 不需要 | 将「替换 SIM 卡 2」提示改为与实体 eSIM 同步一致的说明。 |
+| 系统 | umount 后保留 LPA | 需要 | 确认特权挂载后同步 `/data/app` 更新层，避免卸载挂载后写卡闪退；关闭时执行 `pm uninstall-system-updates` 移除副本。 |
+| 系统 | eSTK.me 使用 SE1 | 需要 | 为 eSTK.me 卡片选择 SE1；关闭时使用 SE0（标准 ISD-R）。切换后建议重启再管理套餐。 |
+| 个性化 | 显示测试标签页 | 不需要 | 在底部导航栏显示或隐藏「测试」页。 |
+
+设置页另提供以下入口，均可下拉刷新：
+
+- **设备与 eUICC 状态**：设备信息、LPA 挂载、`EUICC` 特性声明、`defaultCardId`、`LPA://` 接管状态。
+- **eSIM 卡详情**：剩余空间、固件与规范版本、默认 SM-DP+ 与 SM-DS 地址，以及待发送通知。可手动发送这些通知，运营商服务器据此得知套餐的安装、启用、停用或删除。
+- **故障排查**：按依赖顺序检查模块、元模块、LPA 挂载、两处钩子、卡片和 eSIM 开关，并给出第一个问题的处理办法；同时列出未能安装的钩子，可导出日志。
+
+「系统 eSIM」开关也可作为磁贴添加到快捷设置面板。
+
+未开启 eSIM 时系统显示「发现 eSIM 卡」为原厂设计，开启后变为「管理 eSIM」。
 
 ---
 
-## 实体 eSIM 卡适配核心原理
+## 界面与个性化设置
+
+应用提供 Material 3 与 Miuix 两种界面风格，可在「设置 → 主题设置」切换，两种风格共用同一套设置与页面状态。
+
+**外观**
+
+- 界面风格：Material 3 / Miuix。
+- 深色模式：跟随系统 / 浅色 / 深色。
+- 动态取色：使用壁纸颜色（Material 3 为 Monet 取色；Miuix 下替代默认的 HyperOS 蓝）。
+
+**顶栏与底栏（仅 Miuix 风格）**
+
+- 毛玻璃效果：模糊顶栏和底栏后方的页面内容。
+- 渐进式模糊：模糊强度从屏幕边缘向内容方向减弱（需先开启毛玻璃效果）。
+- 悬浮底栏：底栏显示为悬浮胶囊。
+- 液态玻璃：悬浮底栏使用轻度模糊、边缘折射与高光效果（需先开启悬浮底栏）。
+
+**应用背景**
+
+- 背景图片：显示在所有页面后方，可更换或移除；导入时按最长边 2160 px 缩放。
+- 背景模糊、背景暗化、卡片不透明度：设置背景图片后可调。
+
+**其他**
+
+- 语言：跟随系统 / English / 简体中文 / 繁體中文 / 日本語，按应用生效（Android 13+ 应用语言）。
+- 显示测试标签页：在底部导航栏显示或隐藏「测试」页。
+- 隐藏入口：多次点击首页状态区域可打开诊断报告；在「关于」页多次点击标题区域可导出模块日志（「故障排查」页也有导出按钮）。
+
+---
+
+## 实体 eSIM 适配原理
 
 ### 1. OMAPI `SEService` + Telephony RIL 双通道 SIM2 桥接
-- 优先连接 Android Open Mobile API (`android.se.omapi.SEService`) **`SIM2`** 读卡器，分配从 **`12000+`** 起步的独立虚拟逻辑通道池，严格同步生命周期、杜绝句柄泄漏；
-- 完整支持 ISO-7816-4 `61 XX`（`00 C0 00 00 XX` `GET RESPONSE` 分段拼接）、`6C XX`（期望长度 `Le` 自动重试）及 Case-4 → Case-3 RIL 兼容重试；
-- 当卡片缺少 ARA-M 规则导致 OMAPI 受限时，自动无缝回退至 `TelephonyManager.iccOpenLogicalChannelBySlot(1, ISDR_AID, 0)` RIL 逻辑通道完成探测与 EID 解析。
+- 优先连接 OMAPI（`android.se.omapi.SEService`）`SIM2` 读卡器，使用从 `12000+` 起步的独立虚拟逻辑通道池，同步生命周期、避免句柄泄漏；
+- 支持 ISO-7816-4 `61 XX`（`GET RESPONSE` 分段拼接）、`6C XX`（`Le` 自动重试）及 Case-4 → Case-3 RIL 兼容重试；
+- 卡片缺少 ARA-M 规则导致 OMAPI 受限时，回退至 `TelephonyManager.iccOpenLogicalChannelBySlot(1, ISDR_AID, 0)` 完成探测与 EID 解析。
 
-### 2. SGP.22 ISD-R AID 探测与全新空白卡生命周期支持
-- 针对 GSMA SGP.22 根安全域 AID `A0000005591010FFFFFFFF8900000100`，支持 `BF3E` 与 `BF2E` 响应提取 32 位数字 EID（Tag `0x5A`）；
-- 全新零套餐空白卡（`SIM_STATE_NOT_READY`、无活跃 ICCID、`SubscriptionInfo` 为空）通过真卡校验后，系统 eSIM 开关与「管理 eSIM」入口始终可用，可直接扫码写入首个套餐。
+### 2. SGP.22 ISD-R AID 探测与空白卡支持
+- 针对 ISD-R AID `A0000005591010FFFFFFFF8900000100`，支持 `BF3E` 与 `BF2E` 响应提取 32 位数字 EID（Tag `0x5A`）；
+- 无套餐空白卡（`SIM_STATE_NOT_READY`、无活跃 ICCID、`SubscriptionInfo` 为空）通过校验后，系统 eSIM 开关与「管理 eSIM」入口保持可用，可直接写入首个套餐。
 
-### 3. Fail-Closed 普通物理 SIM 隔离与 SIM1 主卡不断流保护
-- 普通物理 SIM 卡返回 `NO_SUCH_ELEMENT` 时立即判定非 eUICC（`cardType=0`），绝不干扰或停用普通手机卡；
-- 拦截原厂板载 eSIM 的底层 GPIO 切换（`setSimType`、`switchSlot`），确保 **SIM1 主卡 5G/4G/VoLTE 全程不断网**；
-- `Settings.Secure` 仅存 SHA-256 哈希摘要，绝不落盘明文 EID 或 ICCID。
+### 3. Fail-Closed 物理 SIM 隔离与 SIM1 保活
+- 普通物理 SIM 卡返回 `NO_SUCH_ELEMENT` 时判定非 eUICC（`cardType=0`），不干扰普通手机卡；
+- 拦截原厂板载 eSIM 的 GPIO 切换（`setSimType`、`switchSlot`），SIM1 主卡数据与通话不中断；
+- `Settings.Secure` 仅存 SHA-256 哈希摘要，不落盘明文 EID 或 ICCID。
 
 ---
 
-## 安全架构与测试红线约束
+## 安全约束
 
-| 红线规则 | 实现约束 |
+| 规则 | 实现 |
 |---|---|
-| **严禁测试态写卡/重置** | 针对 `test.esim.local` 模拟测试流程，在授权确认后底层直接安全拦截，绝不向物理实体卡发送任何写卡或重置 APDU。 |
-| **杜绝无特权 `/data/app` 污染** | 仅在验证 `/product/priv-app` `FLAG_SYSTEM` 特权挂载已生效的前提下才允许同步 `UPDATED_SYSTEM_APP` 更新层；若特权挂载未生效则自动剥离异常安装。 |
-| **状态完整可逆还原** | 模块关闭、禁用或卸载时，自动执行 `pm uninstall-system-updates` 并还原全部备份设置与系统属性，卡内真实套餐 100% 原样保留。 |
+| 测试流程不写卡 | `test.esim.local` 模拟流程在授权确认前被拦截，不向物理卡发送写卡或重置 APDU。 |
+| `/data/app` 更新层有前置条件 | 仅在验证 `/product/priv-app` `FLAG_SYSTEM` 特权挂载已生效后才同步 `UPDATED_SYSTEM_APP`；否则自动剥离异常安装。 |
+| 状态可逆 | 模块关闭、禁用或卸载时执行 `pm uninstall-system-updates` 并还原备份的设置与系统属性，卡内套餐不受影响。 |
 
 ---
 
-## 支持设备、系统与实体卡列表
+## 支持设备与实体卡
 
 - **已验证机型**：
   - **Xiaomi MIX Flip 2**（`bixi`，HyperOS 4 `OS4.0.0.11.XOHCNXM` / Android 17 API 37）
   - **REDMI K90 Pro Max**（`myron`，HyperOS 4 `OS4.0.6.0.XPMCNXM` / Android 17 API 37）
-  - **通用支持**：无硬编码机型限制，适配所有运行 **Xiaomi HyperOS 4（Android 15 / 16 / 17，SDK 35+）** 的双物理卡槽小米 / REDMI 机型。
+  - 无硬编码机型限制，适用于运行 HyperOS 4（Android 15 / 16 / 17，SDK 35+）的双物理卡槽 Xiaomi / REDMI 机型。
 - **支持的可插拔实体 eSIM 卡（放入物理 SIM 卡槽 2）**：
-  - **ESTKme** 全系列可插拔实体 eUICC
-  - **小白卡**、**携程 / JoyTel 实体白卡**、**9eSIM**、**Xesim**、**5ber** 及其他符合 **GSMA SGP.22 标准（支持 EasyEUICC）** 的可插拔实体 eSIM 卡（含已写卡与**全新空白卡**）。
+  - **ESTKme** 全系列可插拔实体 eUICC；
+  - **小白卡**、**携程 / JoyTel 实体白卡**、**9eSIM**、**Xesim**、**5ber** 及其他符合 **GSMA SGP.22（支持 EasyEUICC）** 的可插拔实体 eSIM 卡（含已写卡与空白卡）。
 
 ---
 
-## 仓库与模块架构
+## 仓库结构
 
 ```
-work/esim-adapt/
-├── LICENSE                         # Apache 2.0 开源协议
-├── README.md                       # 中英双语完整技术文档（中文置顶）
-├── build_module.py                 # KernelSU / SukiSU / Magisk 模块自动化打包脚本 (v0.6.1)
-├── finalize_release.py             # 发布产物完整性校验与 SHA256 生成脚本
+.
+├── LICENSE                         # Apache License 2.0
+├── README.md                       # 中英双语文档
+├── build_module.py                 # KernelSU / SukiSU / Magisk 模块打包脚本
+├── module_src/                     # 可刷写模块的 Shell 脚本与配置
+├── finalize_release.py             # 发布产物校验与 SHA-256 生成
 ├── prebuilt/
-│   └── MIUIEsimLPA.apk             # 提取自官方 HyperOS 4 固件的未修改原版小米 LPA (v4.1.0.1)
-├── probe/                          # Android Gradle 工程（零外部臃肿 AAR 依赖）
-│   ├── app/                        # LSPosed 核心桥接与 Material 3 控制中心 (io.github.jabe1122.esimh4probe)
-│   │   └── src/main/java/io/github/local/esimh4probe/
-│   │       ├── CompatModule.java       # LibXposed 钩子、APDU 双通道桥接与安全控制 IPC
-│   │       ├── CardTypeGuard.java      # Fail-closed ISD-R 探测与功能开关状态缓存
-│   │       ├── EuiccCardReader.java    # 双通道探测与 EID 摘要工具
-│   │       ├── ProbeInspector.java     # 纯净 SDK 脱敏诊断引擎与 CLI 入口
-│   │       ├── M3Ui.java               # 原生 Material Design 3 动态取色与自定义胶囊开关组件库
-│   │       ├── MainActivity.java       # Material 3 控制中心面板
-│   │       ├── LpaBridgeActivity.java  # LPA:// 链接与扫码激活 Intent 桥接
-│   │       ├── Sim2Subscription.java   # 卡2订阅解析与空白卡兼容
-│   │       └── Sim2Control.java        # Root CLI 状态探测与同步工具
-│   └── tester/                     # 独立 Material 3 模拟写卡测试工具 (io.github.local.esimh4tester)
-└── outputs/                        # 构建发布产物目录
+│   └── MIUIEsimLPA.apk             # 未修改的小米 LPA（提取自官方 HyperOS 4 固件）
+└── probe/                          # Android Gradle 工程
+    ├── app/                        # LSPosed 模块与控制应用 (io.github.jabe1122.esimh4probe)
+    │   └── src/main/java/io/github/local/esimh4probe/
+    │       ├── CompatModule.java       # LibXposed 入口
+    │       ├── PhoneHooks.java         # com.android.phone 中的钩子与控制 IPC
+    │       ├── LpaHooks.java           # 小米 LPA 中的钩子
+    │       ├── OmapiBridge.java        # APDU 双通道桥接
+    │       ├── CardTypeGuard.java      # Fail-closed ISD-R 探测与开关状态缓存
+    │       ├── MainActivity.java       # 控制中心（Material 3 页面）
+    │       ├── MainScreen.kt           # 控制中心（Miuix 页面：首页 / 测试 / 设置）
+    │       ├── DashboardModel.java     # 两种风格共用的页面状态
+    │       ├── TesterPage.java         # 测试页：模拟运营商写卡验证
+    │       ├── InfoPage*.*             # 信息页的共用框架（两种风格）
+    │       ├── DeviceStatusActivity.java / EuiccInfoActivity.java / TroubleshootActivity.java
+    │       │                           # 设备状态、eSIM 卡详情、故障排查
+    │       ├── About*.* / Licenses*.*  # 关于与开源许可页
+    │       └── …                       # LPA:// 桥接、卡 2 订阅解析、日志导出等
+    └── ui/                         # 共享 UI 模块 (io.github.local.esimh4ui)
+        ├── ThemeScreen.kt / ThemeConfig.java   # 主题设置页与配置
+        ├── MiuixKit.kt / UiKit.java            # Miuix 与 Material 组件
+        └── LanguageSetting.java                # 应用语言设置
 ```
 
 ---
 
-## 安装与部署指南
+## 安装与部署
 
-1. **（KernelSU / SukiSU 用户）启用挂载元模块**：请先安装并启用 **`Hybrid Mount`** 或 **`meta-overlayfs`** 元模块并重启手机（Magisk / APatch 用户跳过此步）。
-2. **刷入模块 ZIP**：在 Root 管理器中刷入 `XiaomiEsimLPA-HyperOS4-v0.6.1.zip` 并重启（全新安装默认关闭，覆盖升级自动保留原状态）。
-3. **配置 LSPosed 作用域**：在 LSPosed 管理器中启用 **「HYPEROS4实体ESIM桥接」**（`io.github.jabe1122.esimh4probe`），勾选 **`com.android.phone`** 与 **`com.miui.euicc`**。
-4. **开启桥接服务**：将实体 eSIM 卡插入 **卡槽 2**，打开桌面 **「HYPEROS4实体ESIM桥接」** 开启顶部总开关（或在 Root 管理器点击模块「操作 Action」），按提示重启一次即可生效。
-5. **日常写卡与管理**：在应用内直接点击 **「打开小米原生 eSIM 管理与写卡」**，或前往 `系统设置 → 移动网络 → eSIM` 管理套餐、查看 EID、扫码或从相册选二维码写卡。
-
----
-
-## 模拟测试框架与非破坏性验证
-
-模块提供独立的 **「eSIM 模拟写卡测试」** 应用（可在主界面随时隐藏或恢复安装）：
-- 实时展示 **LPA 特权挂载**、`EUICC` 特性声明、`EuiccManager.isEnabled()`、`defaultCardId` 与 `LPA://` 接管状态；
-- 默认使用安全模拟码 `LPA:1$test.esim.local$MOCK-TEST-001` 验证小米原生授权弹窗 `DownloadConfirmDialogActivity`、深色控制台回调与 `LPA://` 跳转，底层自动拦截测试码，**零写卡风险**。
+1. **（KernelSU / SukiSU）启用挂载元模块**：安装并启用 `Hybrid Mount` 或 `meta-overlayfs` 并重启（Magisk / APatch 跳过此步）。
+2. **刷入模块 ZIP**：在 Root 管理器中刷入 `XiaomiEsimLPA-HyperOS4-v0.6.1.zip` 并重启（全新安装默认关闭，覆盖升级保留原状态）。
+3. **配置 LSPosed 作用域**：启用 **「HYPEROS4实体ESIM桥接」**（`io.github.jabe1122.esimh4probe`），勾选 `com.android.phone` 与 `com.miui.euicc`。
+4. **开启桥接服务**：将实体 eSIM 卡插入卡槽 2，打开应用开启顶部总开关（或在 Root 管理器点击模块 `Action`），按提示重启一次。
+5. **日常写卡与管理**：在应用内点击「管理 eSIM」，或前往 `系统设置 → 移动网络 → eSIM` 管理套餐、查看 EID、扫码或从相册选二维码写卡。
 
 ---
 
-## 源码构建指南
+## 模拟测试
+
+底部导航栏的「测试」页（可在设置中显示或隐藏）用于非破坏性验证：
+
+- 顶部横幅显示测试条件（LPA 特权挂载、`EuiccManager.isEnabled()`、卡槽 2 实体 eSIM），下拉刷新；
+- 默认使用模拟码 `LPA:1$test.esim.local$MOCK-TEST-001` 验证写卡授权弹窗 `DownloadConfirmDialogActivity`、控制台回调与 `LPA://` 跳转（会先出现来源确认）；
+- 含 `test.esim.local` 的激活码会被底层拦截，不写入卡片。
+
+---
+
+## 源码构建
+
+需要 Gradle 9（CI 使用 9.9.2）与 JDK 21。默认构建经 R8 压缩的 release 包，签名信息配置在 `probe/local.properties` 的 `signing.*`（或 `SIGNING_*` 环境变量）：
 
 ```bash
-cd work/esim-adapt
-gradle -p probe clean assembleDebug
+gradle -p probe clean assembleRelease
 python build_module.py
 python finalize_release.py
 ```
 
+调试时改用 debug 包：
+
+```bash
+gradle -p probe clean assembleDebug
+python build_module.py --debug
+python finalize_release.py --debug
+```
+
+不依赖 Android 的逻辑（APDU、eUICC 信息解析、AID 选择、版本比较等）有单元测试，CI 在构建前运行：
+
+```bash
+gradle -p probe :app:testDebugUnitTest
+```
+
+**Nightly 构建**（`.github/workflows/nightly.yml`）：定时任务和推送只构建尚无 Nightly 的提交，手动触发总是构建。构建号（`versionCode`）为现有产物的最大编号加 1，跳过或失败的运行不占用编号，重复构建同一提交沿用原编号。
+
+**发布正式版**：正式版构建会额外产出 `update.json` 与 `changelog.md`。将两者与模块 ZIP（保持原文件名）一并附到 GitHub Release，Root 管理器才能检测到更新。
+
 ---
 
-## 安全须知与免责声明
+## 免责声明
 
-1. **Root 风险声明**：本模块需要 Root 权限与 LSPosed 框架支持，刷机前请做好重要数据备份。
-2. **商标与独立性声明**：Xiaomi、REDMI、HyperOS、MIUI、ESTKme、9eSIM、Xesim、GSMA 等商标归各自权利人所有。本项目为独立洁净室（Clean-Room）开源实现，与上述厂商无隶属关系。
-3. **免责条款**：本项目按 Apache License 2.0 协议「原样」提供，不对因不当操作造成的任何损失承担责任。
+1. 本模块需要 Root 权限与 LSPosed 框架，操作前请备份重要数据。
+2. Xiaomi、REDMI、HyperOS、MIUI、ESTKme、9eSIM、Xesim、GSMA 等商标归各自权利人所有。本项目为独立实现，与上述厂商无隶属关系。
+3. 本项目按 Apache License 2.0「原样」提供，不对使用中产生的损失承担责任。
 
 ---
 
-## 开源协议与参与贡献
+## 开源协议
 
-本项目基于 **Apache License 2.0** 开源，详见 [LICENSE](LICENSE)。欢迎提交 Issue 与 Pull Request 交流反馈！
+本项目基于 **Apache License 2.0** 开源，详见 [LICENSE](LICENSE)。欢迎提交 Issue 与 Pull Request。
 
 ---
 ---
 
 # English Documentation
 
-## Overview & What's New in `v0.6.1`
+## Overview
 
-**HyperOS 4 Removable Physical eSIM Adaptation (`v0.6.1`)** is a clean-room system compatibility and bridging module for Xiaomi and REDMI smartphones running **Xiaomi HyperOS 4 (Android 15 / 16 / 17, SDK 35+)**. It bridges **GSMA SGP.22 removable eUICC cards** in **physical SIM Slot 2** (**ESTKme, Xiaobai, Ctrip/JoyTel, 9eSIM, Xesim, 5ber**, including brand-new zero-profile cards) directly to Xiaomi's unmodified stock LPA (`MIUIEsimLPA.apk` v4.1.0.1).
+This project is a system-level compatibility and bridging module for Xiaomi and REDMI devices running **Xiaomi HyperOS 4 (Android 15 / 16 / 17, SDK 35+)**. It connects **GSMA SGP.22 removable eUICC cards** in **physical SIM Slot 2** (**ESTKme, Xiaobai, Ctrip/JoyTel, 9eSIM, Xesim, 5ber**, including zero-profile cards) to Xiaomi's unmodified stock LPA (`prebuilt/MIUIEsimLPA.apk`) for profile download and management. It ships as a KernelSU / SukiSU / Magisk / APatch module plus an LSPosed module; the control app offers both Material 3 and Miuix interfaces.
 
-### Highlights in `v0.6.1` / `v0.6.0`
-1. **Direct Zero-Root Launch of Xiaomi Native eSIM Manager (`v0.6.1`)**:
-   - Fixes `SecurityException` (`MODIFY_PHONE_STATE` denial on `EuiccUiDispatcherActivity` for normal app UIDs) when tapping "Open Xiaomi Native eSIM Manager" in the control center by foreground-launching `ProfileListActivity` directly with a privileged `com.android.phone` dispatcher fallback and a one-tap SIM2 wake dialog when System eSIM is toggled off.
-2. **Material Design 3 Expressive UI & Bespoke Adaptive Icon**:
-   - Native Android 14–17 Material You (`Monet`) wallpaper dynamic colors, edge-to-edge system bar insets, dark/light themes, asymmetric `24dp`/`6dp` segmented settings cards, animated `M3Switch` pills with `✓`/`✕` thumb icons, and a custom SIM2-to-eSIM bridge adaptive icon (with `monochrome` themed icon layer).
-3. **Automatic SukiSU / KernelSU `ksu_handle_umount` Immunity**:
-   - Prevents crashes when picking QR code images from Gallery or launching LPA flows from non-root apps whose namespaces unmount `/product/priv-app`. Once privileged `/product/priv-app` mounting (`FLAG_SYSTEM`) is verified, `v0.6.1` automatically syncs a `/data/app` `UPDATED_SYSTEM_APP` layer so APK code paths stay accessible across `ksu_handle_umount`, and strips updates cleanly via `pm uninstall-system-updates` when turned off.
-4. **7 Granular Feature Switches (4 Zero-Root Instant Toggles)**:
-   - Toggle System eSIM (SIM2 power sync), Carrier App One-Click Auth Bridge, `LPA://` URI & Activation Interception, and Settings Text Rewrite instantaneously via caller-verified `ServiceStateProvider` IPC without triggering `su` root toasts on startup or daily use.
-5. **Enhanced Android 17 `Resources.getString` Hook & Metamodule Guidance**:
-   - Hooks both `Resources.getString` and `Resources.getText` for Android 17 `boot-framework.oat` compatibility, and recommends **`Hybrid Mount`** or **`meta-overlayfs`** over `Magic Mount-rs` on HyperOS 4 multi-layer `overlayfs` partitions.
+### Unreleased changes (nightly)
 
----
+1. The EID, AID and channels of the previous card are no longer used after a card swap; when SE1 is selected, a failed attempt no longer falls back to SE0 silently.
+2. Adds the eSIM card details page, the troubleshooting page and a Quick Settings tile.
+3. When another app or a web page opens an `LPA:1$...` link, the app shows the server address and asks first; logs no longer contain full activation codes.
+4. Root managers can check for updates of stable module builds (`updateJson`).
 
-## ⚠️ KernelSU / SukiSU Metamodule Selection & `umount` Immunity
+### Changes in `v0.6.1` / `v0.6.0`
 
-- **Recommended Metamodules**: On Xiaomi HyperOS 4 (whose stock `/product` uses multi-layer `overlayfs`), **`Hybrid Mount`** and **`meta-overlayfs`** mount `/product/priv-app/MIUIEsimLPA` reliably, whereas `Magic Mount-rs` may leave priv-app overlays incomplete. Install and enable **`Hybrid Mount`** or **`meta-overlayfs`** and reboot before enabling this module.
-- **Automatic `umount` Guard**: Enabled automatically once `lpaPrivMounted` is verified, eliminating Gallery QR-picker crashes on SukiSU Ultra / KernelSU without manually disabling "Umount modules" per app.
-- **Magisk & APatch**: Supported out of the box without extra metamodules.
+1. Fixes `ACTION_MANAGE_EMBEDDED_SUBSCRIPTIONS` being blocked for normal app UIDs by Android 17 `EuiccUiDispatcherActivity` (`v0.6.1`): `ProfileListActivity` is now launched directly, with a `com.android.phone` privileged dispatcher fallback.
+2. Adds Material 3 and Miuix interfaces, theme and language settings, a device and eUICC status page, an open source licenses page, and a mock test page.
+3. SukiSU / KernelSU `ksu_handle_umount` immunity: once privileged `/product/priv-app` mounting is verified, a `/data/app` update layer is synced to avoid crashes when picking QR images from Gallery.
+4. Seven feature switches, five of them Root-free; the core switches take effect in real time over telephony-framework IPC, without Root prompts in daily use.
+5. Hooks both `Resources.getString` and `Resources.getText` for Android 17 `boot-framework.oat`, and adds metamodule selection checks and guidance.
 
 ---
 
-## Material Design 3 Control Panel & Feature Switches
+## Metamodule Selection and umount Immunity
 
-- **Master Bridge Switch** (Root): Enables or disables the module (`action.sh on|off`).
-- **System eSIM & SIM2 Sync** (Zero-Root): Bidirectional real-time toggle synced with Xiaomi Mobile Network eSIM settings.
-- **Carrier App One-Click Auth Bridge** (Zero-Root): Allows third-party carrier/roaming apps to invoke Xiaomi's native `DownloadConfirmDialogActivity`.
-- **`LPA://` URI & Activation Scanner Bridge** (Zero-Root): Intercepts `LPA:1$...` links for Xiaomi LPA, or releases them cleanly to third-party LPAs such as EasyLPAC when switched off.
-- **Settings eSIM Prompt Rewrite** (Zero-Root): Updates stock "replaces SIM 2" wording to accurately describe SIM2 removable eSIM synchronization.
-- **SukiSU / KernelSU `umount` Immunity** (Root): Controls dual-layer `/product/priv-app` + `/data/app` (`UPDATED_SYSTEM_APP`) residency.
-- **Keep Mock Tester App on Launcher** (Root): Installs or hides the standalone zero-risk `eSIM 模拟写卡测试` app.
+> Privilege requirement: the unmodified `MIUIEsimLPA.apk` (`com.miui.euicc`) must be mounted as a privileged system app via `/product/priv-app/MIUIEsimLPA/MIUIEsimLPA.apk` and `/product/etc/permissions/privapp-permissions-euicc.xml` to obtain `FLAG_SYSTEM`, `BIND_EUICC_SERVICE`, `SECURE_ELEMENT_PRIVILEGED_OPERATION` and `MODIFY_PHONE_STATE`.
+
+1. **Metamodules**: HyperOS 4 system partitions use multi-layer `overlayfs`; `Magic Mount-rs` may mount `/product/priv-app` incompletely in some environments (the Mobile Network entry shows "eSIM found" but does not respond, `lpaPrivMounted=false`). KernelSU / SukiSU users should enable `Hybrid Mount` or `meta-overlayfs` and reboot before enabling this module.
+2. **umount immunity**: once privileged mounting is verified, the umount guard (a `/data/app` update layer) is enabled by default, preventing crashes when other app namespaces unmount `/product/priv-app` during QR image picking.
+3. **Magisk (v20.4+) and APatch**: mount system paths on their own; flash the module directly.
+
+---
+
+## Control Center and Feature Switches
+
+Open **HYPEROS4实体ESIM桥接** to view status and control the switches below:
+
+| Group | Switch | Root | Description |
+|---|---|---|---|
+| Bridge | Master bridge switch | Required | Enables or disables the module; stays in sync with the root manager `Action` button. |
+| Features | System eSIM (SIM2 sync) | Not required | Bidirectional sync with the Mobile Network eSIM toggle; controls SIM Slot 2 power. |
+| Features | Carrier app provisioning | Not required | Lets carrier / roaming apps without system privileges invoke `EuiccManager` and open the provisioning confirmation dialog. |
+| Features | Open `LPA://` links | Not required | When on, `LPA:1$...` activation links open in the Xiaomi provisioning page; when off, they are released to apps such as EasyLPAC. |
+| Features | Rewrite eSIM settings text | Not required | Replaces the "replaces SIM 2" prompt in settings with wording that matches removable eSIM behavior. |
+| System | Keep LPA after umount | Required | Syncs a `/data/app` update layer once privileged mounting is verified, avoiding provisioning crashes after umount; removed via `pm uninstall-system-updates` when switched off. |
+| System | eSTK.me uses SE1 | Required | Selects SE1 for eSTK.me cards; when off, SE0 (standard ISD-R) is used. Reboot before managing profiles after switching. |
+| Personalization | Show the Test tab | Not required | Shows or hides the Test tab in the bottom bar. |
+
+Settings also includes these pages, all with pull to refresh:
+
+- **Device and eUICC status**: device info, LPA mounting, `EUICC` feature declaration, `defaultCardId`, and `LPA://` interception state.
+- **eSIM card details**: free space, firmware and specification versions, default SM-DP+ and SM-DS addresses, and pending notifications. You can send the notifications by hand; they tell the carrier's server that a profile was installed, enabled, disabled or deleted.
+- **Troubleshooting**: checks the module, metamodule, LPA mounting, both sets of hooks, the card and the eSIM switch in the order they depend on each other, and says how to fix the first problem. It also lists hooks that could not be installed and can export logs.
+
+The System eSIM switch is also available as a Quick Settings tile.
+
+Before System eSIM is enabled, the system shows "eSIM found" by design; it changes to "Manage eSIM" once enabled.
+
+---
+
+## Appearance and Personalization Settings
+
+The app has two interface styles, Material 3 and Miuix, switchable under Settings > Theme. Both styles share the same settings and page state.
+
+**Appearance**
+
+- Interface style: Material 3 or Miuix.
+- Dark mode: follow system, light, or dark.
+- Dynamic color: uses wallpaper colors (Monet extraction for Material 3; replaces the default HyperOS blue in Miuix).
+
+**Top and bottom bars (Miuix only)**
+
+- Glass effect: blurs page content behind the top and bottom bars.
+- Progressive blur: blur strength decreases from the screen edges toward the content (requires the glass effect).
+- Floating bottom bar: shows the bottom bar as a floating pill.
+- Liquid glass: applies light blur, edge refraction and highlights to the floating bottom bar (requires the floating bottom bar).
+
+**Background**
+
+- Background image: shown behind all pages; replaceable or removable (imported images are downscaled to 2160 px on the longest side).
+- Background blur, background dim, and card opacity: adjustable once a background image is set.
+
+**Other**
+
+- Language: follow system, English, Simplified Chinese, Traditional Chinese, or Japanese (per-app language, Android 13+).
+- Show the Test tab: shows or hides the Test tab in the bottom bar.
+- Hidden entries: repeated taps on the status area on the home page open the diagnostics report; repeated taps on the header of the About page export module logs (the troubleshooting page has a button for this too).
 
 ---
 
 ## Core Adaptation Principles
 
-- **Dual-Channel SIM2 Bridge**: Primary OMAPI `SEService` (`SIM2`, virtual channels `12000+`) + automatic Telephony RIL (`iccOpenLogicalChannelBySlot`) fallback, with full ISO-7816-4 `61XX` (`GET RESPONSE`) & `6CXX` (`Le` retry) support.
-- **Fail-Closed Safety & Empty-Card Support**: Ordinary SIM cards in Slot 2 immediately fail closed (`NO_SUCH_ELEMENT` -> `cardType=0`); genuine empty eUICC cards stay active for first-profile provisioning; SIM1 radio/GPIO paths remain strictly isolated.
+- **Dual-channel SIM2 bridge**: primary OMAPI `SEService` (`SIM2`, virtual channels `12000+`) with automatic Telephony RIL (`iccOpenLogicalChannelBySlot`) fallback; supports ISO-7816-4 `61XX` (`GET RESPONSE`) and `6CXX` (`Le` retry).
+- **Fail-closed safety and empty-card support**: ordinary SIM cards in Slot 2 fail closed immediately (`NO_SUCH_ELEMENT` -> `cardType=0`); genuine empty eUICC cards stay available for first-profile provisioning; SIM1 radio and GPIO paths remain isolated.
 
 ---
 
-## Security Architecture & Safety Red Lines
+## Safety Constraints
 
-- **Zero Flash Writes in Mock Mode**: `test.esim.local` mock downloads are intercepted safely before any APDU write reaches the physical eUICC.
-- **Strict Privilege Gate**: `UPDATED_SYSTEM_APP` sync only runs when `/product/priv-app` `FLAG_SYSTEM` privilege mounting is verified.
-- **Privacy**: Only SHA-256 digests are persisted in `Settings.Secure`.
-
----
-
-## Supported Devices, OS & Removable eSIM Cards
-
-- **Verified Devices**: **Xiaomi MIX Flip 2** (`bixi`) and **REDMI K90 Pro Max** (`myron`) on HyperOS 4 (Android 17 SDK 37), plus generic support for dual-SIM Xiaomi/REDMI devices on HyperOS 4 (SDK 35+).
-- **Supported Cards (Slot 2)**: **ESTKme**, **Xiaobai (小白卡)**, **Ctrip/JoyTel**, **9eSIM**, **Xesim**, **5ber**, and other standard GSMA SGP.22 removable eUICCs.
+- **No writes in mock mode**: `test.esim.local` mock downloads are intercepted before any write or reset APDU reaches the physical eUICC.
+- **Privilege gate**: the `UPDATED_SYSTEM_APP` sync only runs when `/product/priv-app` `FLAG_SYSTEM` mounting is verified.
+- **Reversible state**: disabling or removing the module runs `pm uninstall-system-updates` and restores backed-up settings and system properties; profiles on the card are untouched.
+- **Privacy**: only SHA-256 digests are persisted in `Settings.Secure`.
 
 ---
 
-## Installation & Deployment Guide
+## Supported Devices and Cards
 
-1. *(KernelSU / SukiSU only)* Enable **`Hybrid Mount`** or **`meta-overlayfs`** and reboot.
-2. Flash **`XiaomiEsimLPA-HyperOS4-v0.6.1.zip`** in your root manager and reboot.
-3. Enable **HYPEROS4实体ESIM桥接** (`io.github.jabe1122.esimh4probe`) in **LSPosed** for `com.android.phone` and `com.miui.euicc`.
-4. Insert your removable eUICC card into **SIM Slot 2**, toggle the master switch **ON** in the app (or tap **Action** in your root manager), and reboot once.
+- **Verified devices**: **Xiaomi MIX Flip 2** (`bixi`) and **REDMI K90 Pro Max** (`myron`) on HyperOS 4 (Android 17, SDK 37); no hardcoded device limits, so dual-SIM Xiaomi / REDMI devices on HyperOS 4 (SDK 35+) are supported in general.
+- **Supported cards (Slot 2)**: **ESTKme**, **Xiaobai**, **Ctrip/JoyTel**, **9eSIM**, **Xesim**, **5ber**, and other GSMA SGP.22 (EasyEUICC-compatible) removable eUICC cards.
+
+---
+
+## Repository Layout
+
+```
+.
+├── LICENSE                         # Apache License 2.0
+├── README.md                       # Bilingual documentation
+├── build_module.py                 # KernelSU / SukiSU / Magisk module packaging script
+├── module_src/                     # Shell scripts and configuration of the flashable module
+├── finalize_release.py             # Artifact verification and SHA-256 generation
+├── prebuilt/
+│   └── MIUIEsimLPA.apk             # Unmodified Xiaomi LPA extracted from stock HyperOS 4 firmware
+└── probe/                          # Android Gradle project
+    ├── app/                        # LSPosed module and control app (io.github.jabe1122.esimh4probe)
+    │   └── src/main/java/io/github/local/esimh4probe/
+    │       ├── CompatModule.java       # LibXposed entry point
+    │       ├── PhoneHooks.java         # Hooks in com.android.phone, control IPC
+    │       ├── LpaHooks.java           # Hooks in the Xiaomi LPA
+    │       ├── OmapiBridge.java        # Dual-channel APDU bridge
+    │       ├── CardTypeGuard.java      # Fail-closed ISD-R probing and switch state cache
+    │       ├── MainActivity.java       # Control center (Material 3 pages)
+    │       ├── MainScreen.kt           # Control center (Miuix pages: home / test / settings)
+    │       ├── DashboardModel.java     # Page state shared by both styles
+    │       ├── TesterPage.java         # Test tab: mock carrier provisioning
+    │       ├── InfoPage*.*             # Shared frame of the information pages (both styles)
+    │       ├── DeviceStatusActivity.java / EuiccInfoActivity.java / TroubleshootActivity.java
+    │       │                           # Device status, eSIM card details, troubleshooting
+    │       ├── About*.* / Licenses*.*  # About and open source licenses pages
+    │       └── …                       # LPA:// bridge, slot 2 subscription parsing, log export
+    └── ui/                         # Shared UI module (io.github.local.esimh4ui)
+        ├── ThemeScreen.kt / ThemeConfig.java   # Theme settings page and configuration
+        ├── MiuixKit.kt / UiKit.java            # Miuix and Material components
+        └── LanguageSetting.java                # Per-app language setting
+```
+
+---
+
+## Installation
+
+1. *(KernelSU / SukiSU)* Enable `Hybrid Mount` or `meta-overlayfs` and reboot (skip for Magisk / APatch).
+2. Flash `XiaomiEsimLPA-HyperOS4-v0.6.1.zip` in your root manager and reboot (fresh installs start disabled; upgrades keep their state).
+3. Enable **HYPEROS4实体ESIM桥接** (`io.github.jabe1122.esimh4probe`) in LSPosed for `com.android.phone` and `com.miui.euicc`.
+4. Insert the removable eUICC card into SIM Slot 2, turn on the master switch in the app (or tap `Action` in the root manager), and reboot once.
+5. For daily use, tap **Manage eSIM** in the app, or go to `Settings > Mobile network > eSIM` to manage profiles, view the EID, and provision from a QR code or the Gallery.
+
+---
+
+## Mock Testing
+
+The **Test** tab in the bottom bar (showable from settings) provides non-destructive verification:
+
+- The top banner shows test prerequisites (LPA privileged mounting, `EuiccManager.isEnabled()`, removable eUICC in Slot 2) with pull to refresh.
+- The default code `LPA:1$test.esim.local$MOCK-TEST-001` exercises the provisioning dialog `DownloadConfirmDialogActivity`, console callbacks, and `LPA://` routing (which asks for confirmation first).
+- Activation codes containing `test.esim.local` are intercepted and never written to the card.
 
 ---
 
 ## Building from Source
 
+Requires Gradle 9 (CI uses 9.9.2) and JDK 21. The default build is the R8-minified release, signed with the `signing.*` entries in `probe/local.properties` (or the `SIGNING_*` environment variables):
+
 ```bash
-cd work/esim-adapt
-gradle -p probe clean assembleDebug
+gradle -p probe clean assembleRelease
 python build_module.py
 python finalize_release.py
 ```
+
+To package the debug APKs instead:
+
+```bash
+gradle -p probe clean assembleDebug
+python build_module.py --debug
+python finalize_release.py --debug
+```
+
+The logic that does not depend on Android (APDUs, eUICC info parsing, AID selection, version comparison and so on) has unit tests, which CI runs before each build:
+
+```bash
+gradle -p probe :app:testDebugUnitTest
+```
+
+**Nightly builds** (`.github/workflows/nightly.yml`): scheduled runs and pushes only build commits that have no nightly yet; manual runs always build. The build number (`versionCode`) is one higher than the highest number among the existing artifacts. Skipped and failed runs use up no number, and building a commit again keeps its number.
+
+**Publishing a stable release**: stable builds also produce `update.json` and `changelog.md`. Attach both to the GitHub Release together with the module ZIP under its original name, so that root managers can find the update.
+
+---
+
+## Disclaimer
+
+1. The module requires Root and LSPosed; back up important data before use.
+2. Xiaomi, REDMI, HyperOS, MIUI, ESTKme, 9eSIM, Xesim and GSMA trademarks belong to their respective owners. This is an independent project with no affiliation to those vendors.
+3. Provided "as is" under the Apache License 2.0, without liability for losses arising from its use.
 
 ---
 

@@ -1,4 +1,5 @@
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import re
@@ -6,11 +7,23 @@ import shutil
 import xml.etree.ElementTree as ET
 import zipfile
 
+parser = argparse.ArgumentParser(description='Check the built module and copy the release files')
+parser.add_argument('--debug', action='store_true',
+                    help='use the debug APKs; pass it when build_module.py was run with --debug')
+build_type = 'debug' if parser.parse_args().debug else 'release'
+
 base = Path(__file__).resolve().parent
 out = base.parents[1] / 'outputs'
-apk = base / 'probe/app/build/outputs/apk/debug/app-debug.apk'
-tester_apk = base / 'probe/tester/build/outputs/apk/debug/tester-debug.apk'
-module = out / 'XiaomiEsimLPA-HyperOS4-v0.6.1.zip'
+# Gradle splits each APK by ABI; the module ships the arm64-v8a one
+abis = ('universal', 'arm64-v8a', 'armeabi-v7a')
+apk_path = lambda module, abi: base / f'probe/{module}/build/outputs/apk/{build_type}/{module}-{abi}-{build_type}.apk'
+apk = apk_path('app', 'arm64-v8a')
+metadata = json.loads((apk.parent / 'output-metadata.json').read_text())
+arm64 = next(item for item in metadata['elements']
+             if any(f['value'] == 'arm64-v8a' for f in item['filters']))
+version_name = arm64['versionName']
+version_code = int(arm64['versionCode'])
+module = out / f'XiaomiEsimLPA-HyperOS4-v{version_name}.zip'
 original_sha = '9daa20d489168264109d68532d27857a9eef7d7ce72199c565afb6b96d2e6b4f'
 sha = lambda data: hashlib.sha256(data).hexdigest()
 
@@ -26,10 +39,10 @@ with zipfile.ZipFile(module) as z:
     assert 'lpa.apk' not in z.namelist()
     mod_prop = z.read('module.prop')
     assert b'author=Local HyperOS 4 eSIM Adaptation\n' in mod_prop
-    assert b'version=v0.6.1\n' in mod_prop
-    assert b'versionCode=601\n' in mod_prop
+    assert f'version=v{version_name}\n'.encode() in mod_prop
+    assert f'versionCode={version_code}\n'.encode() in mod_prop
     assert z.read('compat.apk') == apk.read_bytes()
-    assert z.read('tester.apk') == tester_apk.read_bytes()
+    assert 'tester.apk' not in z.namelist()
     assert sha(z.read('system/product/priv-app/MIUIEsimLPA/MIUIEsimLPA.apk')) == original_sha
     for name in z.namelist():
         if name.endswith('.xml'):
@@ -64,10 +77,11 @@ if (base / 'final-restored-list.xml').exists():
     )
     assert values('rename-original.xml', 'dialog_input_area') == ['RedteaGO']
 
-release_apk = out / 'Xiaomi-eSIM-Compat-v0.6.1.apk'
-shutil.copy2(apk, release_apk)
-release_tester_apk = out / 'Xiaomi-eSIM-Tester-v0.6.1.apk'
-shutil.copy2(tester_apk, release_tester_apk)
+release_apks = []
+for abi in abis:
+    release_apk = out / f'Xiaomi-eSIM-Compat-v{version_name}-{abi}.apk'
+    shutil.copy2(apk_path('app', abi), release_apk)
+    release_apks.append(release_apk)
 
 readme_out = out / 'README.md'
 shutil.copy2(base / 'README.md', readme_out)
@@ -75,7 +89,7 @@ shutil.copy2(base / 'README.md', readme_out)
 user_guide_cn = out / '小米eSIM模块-使用说明.md'
 user_guide_text = '''# 小米 HyperOS 4 实体可插拔 eSIM 适配模块（Xiaomi eSIM LPA - HyperOS 4）
 
-版本：0.6.1（`versionCode=601`）；更新与实机验证日期：2026-11-11。
+版本：@VERSION_NAME@（`versionCode=@VERSION_CODE@`）；更新与实机验证日期：2026-11-11。
 
 面向搭载 **小米澎湃 HyperOS 4（Android 15 / 16 / 17，SDK 35+）** 的小米 / REDMI 双实体 SIM 卡机型（已完成 **Xiaomi MIX Flip 2 `bixi` `OS4.0.0.11.XOHCNXM`** 与 **REDMI K90 Pro Max `myron` `OS4.0.6.0.XPMCNXM`** 含原厂 `euicc.mep.xml` 环境兼容适配），支持将插入 **物理卡槽 2（SIM2）** 的 **ESTKme** 以及各类符合 GSMA SGP.22 标准的 **EasyEUICC 兼容可插拔实体 eSIM 卡（小白卡、携程/JoyTel 白卡、9eSIM、Xesim、5ber 等，含零套餐全新空白卡）** 桥接至原版未修改的小米系统原生 LPA（`MIUIEsimLPA.apk` v4.1.0.1）。
 
@@ -105,7 +119,7 @@ user_guide_text = '''# 小米 HyperOS 4 实体可插拔 eSIM 适配模块（Xiao
 
 ## 安装、升级与日常开关说明
 
-1. **刷入模块**：在已就绪的 Magisk / KernelSU / SukiSU / APatch 管理器中刷入 `XiaomiEsimLPA-HyperOS4-v0.6.1.zip` 并重启（全新安装默认 `MODE=off`，从旧版升级自动保留原有开关状态并同步最新组件）。
+1. **刷入模块**：在已就绪的 Magisk / KernelSU / SukiSU / APatch 管理器中刷入 `XiaomiEsimLPA-HyperOS4-v@VERSION_NAME@.zip` 并重启（全新安装默认 `MODE=off`，从旧版升级自动保留原有开关状态并同步最新组件）。
 2. **启用 LSPosed 作用域**：在 LSPosed 管理器中启用 **HYPEROS4实体ESIM桥接**（包名：`io.github.jabe1122.esimh4probe`），勾选作用域 **`com.android.phone`** 与 **`com.miui.euicc`**。
 3. **开启桥接服务**：将可插拔实体 eSIM 卡放入 **物理卡槽 2（SIM2）**，打开桌面 **「HYPEROS4实体ESIM桥接」** 开启顶部主开关（或在 Root 管理器点击模块「操作 Action」），首次开启按提示重启手机即可。
 4. **日常管理**：
@@ -127,14 +141,16 @@ user_guide_text = '''# 小米 HyperOS 4 实体可插拔 eSIM 适配模块（Xiao
 内置 `prebuilt/MIUIEsimLPA.apk` 提取自国行 HyperOS 4 原生 eSIM 机型（Xiaomi 17 Pro Max `popsicle` `OS4.0.5.0.XPBCNXM`）官方固件，版本 `4.1.0.1`（`versionCode=4101`，SHA-256：`9daa20d489168264109d68532d27857a9eef7d7ce72199c565afb6b96d2e6b4f`），保持小米原厂平台签名未作任何重打包修改。桥接模块、Material 3 界面与打包脚本均为洁净室（Clean-Room）独立实现。
 
 ```bash
-gradle -p probe clean assembleDebug
+gradle -p probe clean assembleRelease
 python build_module.py
 python finalize_release.py
 ```
 '''
+user_guide_text = (user_guide_text.replace('@VERSION_NAME@', version_name)
+                   .replace('@VERSION_CODE@', str(version_code)))
 user_guide_cn.write_text(user_guide_text.replace('\r\n', '\n'), encoding='utf-8', newline='\n')
 
-source = out / 'XiaomiEsimLPA-HyperOS4-source-v0.6.1.zip'
+source = out / f'XiaomiEsimLPA-HyperOS4-source-v{version_name}.zip'
 with zipfile.ZipFile(source, 'w', zipfile.ZIP_DEFLATED) as z:
     z.write(base / 'build_module.py', 'build_module.py')
     z.write(base / 'finalize_release.py', 'finalize_release.py')
@@ -142,7 +158,8 @@ with zipfile.ZipFile(source, 'w', zipfile.ZIP_DEFLATED) as z:
     z.write(user_guide_cn, 'USER_GUIDE_CN.md')
     if (base / 'LICENSE').exists():
         z.write(base / 'LICENSE', 'LICENSE')
-    for root, prefix in [(base / 'probe', 'probe'), (base / 'prebuilt', 'prebuilt')]:
+    for root, prefix in [(base / 'probe', 'probe'), (base / 'prebuilt', 'prebuilt'),
+                         (base / 'module_src', 'module_src')]:
         for p in sorted(root.rglob('*')):
             rel = p.relative_to(root)
             if not p.is_file() or any(s in {'build', '.gradle', '.git', '.idea'} for s in rel.parts):
@@ -155,11 +172,12 @@ with zipfile.ZipFile(source) as z:
     assert z.testzip() is None
     assert not any('upstream' in n.lower() for n in z.namelist())
     assert z.read('README.md') == (base / 'README.md').read_bytes()
-    assert b'0.6.1' in z.read('USER_GUIDE_CN.md')
+    assert version_name.encode() in z.read('USER_GUIDE_CN.md')
+    assert 'module_src/common.sh' in z.namelist()
 
 report = {
-    'version': '0.6.1',
-    'versionCode': 601,
+    'version': version_name,
+    'versionCode': version_code,
     'date': '2026-11-11',
     'device': 'bixi / myron (multi-device HyperOS 4)',
     'build': 'OS4.0.0.11.XOHCNXM / OS4.0.6.0.XPMCNXM',
@@ -213,8 +231,7 @@ report = {
 }
 (out / '验证结果.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 files = [
-    release_apk,
-    release_tester_apk,
+    *release_apks,
     module,
     source,
     readme_out,
@@ -222,6 +239,6 @@ files = [
     out / '验证结果.json',
 ]
 (out / 'SHA256SUMS.txt').write_text(''.join(f'{sha(p.read_bytes())}  {p.name}\n' for p in files), encoding='utf-8')
-print('Release v0.6.1 validation passed; upstream removed; source excludes build caches and signing keys.')
-for p in files[:4]:
+print(f'Release v{version_name} ({version_code}) validation passed; source excludes build caches and signing keys.')
+for p in files[:len(release_apks) + 2]:
     print(p.name, p.stat().st_size)
