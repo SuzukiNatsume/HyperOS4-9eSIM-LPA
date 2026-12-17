@@ -414,9 +414,9 @@ final class CardTypeGuard {
         }
     }
 
-    private static boolean hasPersistedNormalState(Context ctx) {
+    private static boolean hasPersistedNegativeOrUnknownState(Context ctx) {
         try {
-            return Settings.Secure.getInt(ctx.getContentResolver(), KEY_CARD_TYPE, -1) == 0;
+            return Settings.Secure.getInt(ctx.getContentResolver(), KEY_CARD_TYPE, -1) != 1;
         } catch (Throwable ignored) {
             return false;
         }
@@ -446,7 +446,7 @@ final class CardTypeGuard {
             unknownStateRetries = 0;
             if (key.equals(cachedKey)
                     && (cachedEuicc || (checkedAt > 0L && SystemClock.elapsedRealtime() - checkedAt < 5000L))) {
-                if (cachedEuicc ? hasPersistedEuiccState(ctx) : hasPersistedNormalState(ctx)) {
+                if (cachedEuicc ? hasPersistedEuiccState(ctx) : hasPersistedNegativeOrUnknownState(ctx)) {
                     return cachedEuicc;
                 }
                 cachedKey = "";
@@ -598,9 +598,11 @@ final class CardTypeGuard {
         if (confirmedNormal) {
             Settings.Secure.putInt(ctx.getContentResolver(), KEY_ENABLE_ESIM, 0);
         }
-        Settings.Secure.putInt(ctx.getContentResolver(), KEY_CARD_TYPE, isEuiccResult ? 1 : 0);
+        // Exhausting transient retries is not evidence of a regular SIM.
+        int cardType = isEuiccResult ? 1 : (confirmedNormal ? 0 : -1);
+        Settings.Secure.putInt(ctx.getContentResolver(), KEY_CARD_TYPE, cardType);
         ctx.getContentResolver().notifyChange(Settings.Secure.getUriFor(KEY_ENABLE_ESIM), null);
-        Log.i(TAG, "SIM2 card type checked: eUICC=" + isEuiccResult + " (card identifiers omitted)");
+        Log.i(TAG, "SIM2 card type checked: type=" + cardType + " (card identifiers omitted)");
         return isEuiccResult;
     }
 }

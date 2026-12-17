@@ -161,6 +161,7 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         run: |
           python3 tests/sim/test_shell_scripts.py
+          python3 tests/sim/test_lpa_boot.py
           javac -d "$RUNNER_TEMP/sim" $(find tests/sim -name '*.java') probe/app/src/main/java/io/github/local/esimh4probe/ModemSimTypeGuard.java
           java -cp "$RUNNER_TEMP/sim" io.github.local.esimh4probe.ModemDeadlockSimulationTest
       - name: Run unit tests
