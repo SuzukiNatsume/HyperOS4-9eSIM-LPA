@@ -16,7 +16,7 @@ for replies, active, expected in [
 sleep() { :; }
 getprop() { echo 1; }
 logmsg() { :; }
-am() { [ "$*" = 'kill --user 0 com.miui.euicc' ] || exit 1; echo kill; }
+am() { [ "$*" = 'kill --user 0 com.miui.euicc' ] || exit 1; echo kill >&3; }
 timeout() {
   case "$*" in
     *'--arg ping') read -r reply; echo "Result: $reply" ;;
