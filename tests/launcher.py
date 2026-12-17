@@ -13,6 +13,7 @@ def entries(category):
             and f.find(f"category[@{name}name='{category}']") is not None]
 
 
+assert manifest.getroot().get('package') == 'io.github.suzukinatsume.esimh4probe'
 launcher, = entries('android.intent.category.LAUNCHER')
 settings, = entries('de.robv.android.xposed.category.MODULE_SETTINGS')
 assert launcher.tag == 'activity-alias' and settings.tag == 'activity'

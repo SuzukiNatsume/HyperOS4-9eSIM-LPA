@@ -38,7 +38,7 @@ if [ ! -d "$MODDIR" ] || [ -f "$MODDIR/disable" ] || [ -f "$MODDIR/remove" ]; th
     pm uninstall com.miui.euicc >/dev/null 2>&1
   fi
   rm -f "$STATE/lpa.sha256"
-  pm disable io.github.jabe1122.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
+  pm disable io.github.suzukinatsume.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
   pm uninstall io.github.local.esimh4probe >/dev/null 2>&1
   pm uninstall io.github.local.esimh4tester >/dev/null 2>&1
   rm -f "$STATE/tester.sha256"

@@ -21,7 +21,7 @@ echo "metamodule=$([ -e /data/adb/metamodule ] && echo present || echo absent)"
 echo "metamodule_missing=$(is_ksu_missing_metamodule && echo true || echo false)"
 pm list features | grep telephony.euicc
 pm path com.miui.euicc
-pm path io.github.jabe1122.esimh4probe
+pm path io.github.suzukinatsume.esimh4probe
 if [ -f "$MODDIR/compat.apk" ]; then
   CLASSPATH="$MODDIR/compat.apk" app_process /system/bin io.github.local.esimh4probe.Sim2Control modem-status 2>/dev/null || true
 fi

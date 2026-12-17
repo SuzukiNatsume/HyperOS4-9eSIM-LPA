@@ -27,11 +27,11 @@ android {
         }
     }
     defaultConfig {
-        applicationId = "io.github.jabe1122.esimh4probe"
+        applicationId = "io.github.suzukinatsume.esimh4probe"
         minSdk = 35
         targetSdk = 37
-        versionCode = providers.environmentVariable("BUILD_VERSION_CODE").orNull?.toInt() ?: 602
-        versionName = "0.6.2"
+        versionCode = providers.environmentVariable("BUILD_VERSION_CODE").orNull?.toInt() ?: 603
+        versionName = "0.6.3"
     }
     signingConfigs {
         if (signingStoreFile != null) {

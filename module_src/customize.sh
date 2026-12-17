@@ -32,7 +32,7 @@ if pm path io.github.local.esimh4tester >/dev/null 2>&1; then
   pm uninstall io.github.local.esimh4tester >/dev/null 2>&1
 fi
 rm -f "$STATE/tester.sha256" "$STATE/tester_enabled"
-sync_apk_if_needed io.github.jabe1122.esimh4probe "$MODPATH/compat.apk" "$STATE/compat.sha256"
+sync_apk_if_needed io.github.suzukinatsume.esimh4probe "$MODPATH/compat.apk" "$STATE/compat.sha256"
 refresh_lsposed_index
 read_mode
 if [ "$MODE" = on ]; then
@@ -48,6 +48,6 @@ cp "$MODPATH/restore-guard.sh" /data/adb/service.d/xiaomi-esim-h4-restore.sh
 set_perm /data/adb/service.d/xiaomi-esim-h4-restore.sh 0 0 0755
 ui_print "- 版本 / Version: v@VERSION_NAME@ (@VERSION_CODE@)" 2>/dev/null || true
 ui_print "- 适用范围 / Scope: HyperOS 4 (SDK 35+) / SIM2 可插拔实体 eSIM (ESTKme, 小白卡, 9eSIM, Xesim 等)" 2>/dev/null || true
-ui_print "- 重要提示 / Reminder: 请在 LSPosed 中确认已勾选启用 HYPEROS4实体ESIM桥接 (io.github.jabe1122.esimh4probe)！" 2>/dev/null || true
+ui_print "- 重要提示 / Reminder: 请在 LSPosed 中确认已勾选启用 Hyper eSIM · 9eSIM (io.github.suzukinatsume.esimh4probe)！" 2>/dev/null || true
 ui_print "- SukiSU/KernelSU 提示: 推荐使用 Hybrid Mount 或 meta-overlayfs 元模块，内置内核 umount 自动免疫。" 2>/dev/null || true
 ui_print "- 原始设置已备份，不修改卡内任何现有 eSIM 配置。 / Original settings saved; no eSIM profile is changed." 2>/dev/null || true

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hyper eSIM</string>
+    <string name="app_name">Hyper eSIM · 9eSIM</string>
     <string name="xposed_description">在小米 HyperOS 4 上將卡槽 2 的可插拔 eSIM 卡（ESTKme、小白卡、9eSIM、Xesim）橋接到系統 LPA。</string>
     <string name="tab_home">首頁</string>
     <string name="tab_settings">設定</string>

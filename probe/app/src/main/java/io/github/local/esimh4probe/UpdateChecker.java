@@ -248,7 +248,7 @@ public final class UpdateChecker {
     private static Download nightly(AboutInfo installed) throws Exception {
         // All branches of a repository share one build number, but a fork and upstream do not:
         // only look at the repository this build came from.
-        String repository = installed.repo;
+        String repository = REPOSITORIES[0];
         for (int page = 1; page <= 5; page++) {
             JSONObject response = get(API + repository + "/actions/artifacts?per_page=100&page=" + page);
             if (response == null) throw new IOException("Nightly artifacts unavailable");

@@ -299,21 +299,21 @@ cleanup_legacy_probe_pkg() {
 }
 
 refresh_lsposed_index() {
-  [ -x /data/adb/modules/zygisk_lsposed/lspctl ] && /data/adb/modules/zygisk_lsposed/lspctl module show --user=0 io.github.jabe1122.esimh4probe >/dev/null 2>&1 || true
-  [ -x /data/adb/modules/riru_lsposed/lspctl ] && /data/adb/modules/riru_lsposed/lspctl module show --user=0 io.github.jabe1122.esimh4probe >/dev/null 2>&1 || true
+  [ -x /data/adb/modules/zygisk_lsposed/lspctl ] && /data/adb/modules/zygisk_lsposed/lspctl module show --user=0 io.github.suzukinatsume.esimh4probe >/dev/null 2>&1 || true
+  [ -x /data/adb/modules/riru_lsposed/lspctl ] && /data/adb/modules/riru_lsposed/lspctl module show --user=0 io.github.suzukinatsume.esimh4probe >/dev/null 2>&1 || true
 }
 
 sync_lpa_bridge_on() {
   uri_pref=$(settings --user 0 get secure xiaomi_esim_h4_lpa_uri_bridge 2>/dev/null)
   if [ "$uri_pref" = 0 ]; then
-    pm disable io.github.jabe1122.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
+    pm disable io.github.suzukinatsume.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
   else
-    pm enable io.github.jabe1122.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
+    pm enable io.github.suzukinatsume.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
   fi
 }
 
 sync_lpa_bridge_off() {
-  pm disable io.github.jabe1122.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
+  pm disable io.github.suzukinatsume.esimh4probe/io.github.local.esimh4probe.LpaBridgeActivity >/dev/null 2>&1
   cleanup_legacy_probe_pkg
 }
 

@@ -247,7 +247,7 @@ public final class ProbeInspector {
             boolean lpaBridgeCompEnabled = true;
             try {
                 ComponentName bridgeComp = new ComponentName(
-                        "io.github.jabe1122.esimh4probe",
+                        "io.github.suzukinatsume.esimh4probe",
                         "io.github.local.esimh4probe.LpaBridgeActivity");
                 int compState = pm.getComponentEnabledSetting(bridgeComp);
                 lpaBridgeCompEnabled = compState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT

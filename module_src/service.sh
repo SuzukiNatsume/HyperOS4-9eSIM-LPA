@@ -38,7 +38,7 @@ while [ "$(getprop sys.boot_completed)" != 1 ] && [ "$count" -lt 180 ]; do
 done
 [ "$(getprop sys.boot_completed)" = 1 ] || exit 0
 cleanup_legacy_probe_pkg
-sync_apk_if_needed io.github.jabe1122.esimh4probe "$MODDIR/compat.apk" "$STATE/compat.sha256"
+sync_apk_if_needed io.github.suzukinatsume.esimh4probe "$MODDIR/compat.apk" "$STATE/compat.sha256"
 refresh_lsposed_index
 cleanup_unprivileged_lpa
 read_mode

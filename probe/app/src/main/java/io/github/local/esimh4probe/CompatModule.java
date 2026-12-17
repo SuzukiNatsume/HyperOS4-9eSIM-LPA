@@ -23,7 +23,7 @@ public final class CompatModule extends XposedModule {
     private static final int MIN_SDK = 35;
     static final String MOCK_DOMAIN = "test.esim.local";
     static final String CTRL_METHOD = "xiaomi_esim_h4_ctrl";
-    static final String MODULE_PKG = "io.github.jabe1122.esimh4probe";
+    static final String MODULE_PKG = "io.github.suzukinatsume.esimh4probe";
 
     private static final Method CURRENT_APP_METHOD;
 

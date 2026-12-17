@@ -11,7 +11,7 @@ A KernelSU / SukiSU / Magisk + LSPosed module that bridges removable physical eU
 stock Xiaomi LPA (`prebuilt/MIUIEsimLPA.apk`, unmodified) on HyperOS 4 (Android 15-17).
 
 - `probe/app`: LSPosed module and control app. Source package `io.github.local.esimh4probe`,
-  applicationId `io.github.jabe1122.esimh4probe` (matches the LSPosed Repo entry; do not change).
+  applicationId `io.github.suzukinatsume.esimh4probe` (independent LSPosed package; keep separate from upstream).
   - `CompatModule.java`: LibXposed entry point and helpers shared by the hooks. The hooks are in
     `PhoneHooks.java` (`com.android.phone`, control IPC) and `LpaHooks.java` (Xiaomi LPA);
     `OmapiBridge.java` is the APDU bridge. Install hooks through `HookHealth` so that the

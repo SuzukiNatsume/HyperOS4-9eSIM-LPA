@@ -120,8 +120,8 @@ user_guide_text = '''# 小米 HyperOS 4 实体可插拔 eSIM 适配模块（Xiao
 ## 安装、升级与日常开关说明
 
 1. **刷入模块**：在已就绪的 Magisk / KernelSU / SukiSU / APatch 管理器中刷入 `XiaomiEsimLPA-HyperOS4-v@VERSION_NAME@.zip` 并重启（全新安装默认 `MODE=off`，从旧版升级自动保留原有开关状态并同步最新组件）。
-2. **启用 LSPosed 作用域**：在 LSPosed 管理器中启用 **HYPEROS4实体ESIM桥接**（包名：`io.github.jabe1122.esimh4probe`），勾选作用域 **`com.android.phone`** 与 **`com.miui.euicc`**。
-3. **开启桥接服务**：将可插拔实体 eSIM 卡放入 **物理卡槽 2（SIM2）**，打开桌面 **「HYPEROS4实体ESIM桥接」** 开启顶部主开关（或在 Root 管理器点击模块「操作 Action」），首次开启按提示重启手机即可。
+2. **启用 LSPosed 作用域**：在 LSPosed 管理器中启用 **Hyper eSIM · 9eSIM**（包名：`io.github.suzukinatsume.esimh4probe`），勾选作用域 **`com.android.phone`** 与 **`com.miui.euicc`**。
+3. **开启桥接服务**：将可插拔实体 eSIM 卡放入 **物理卡槽 2（SIM2）**，打开桌面 **「Hyper eSIM · 9eSIM」** 开启顶部主开关（或在 Root 管理器点击模块「操作 Action」），首次开启按提示重启手机即可。
 4. **日常管理**：
    - 在主界面确认 `LPA 特权挂载`、`电话框架 Hook`、`小米 LPA Hook`、`系统 eUICC 服务` 4 项指标均为绿色点亮状态。
    - 点击 **「打开小米原生 eSIM 管理与写卡」** 或前往 `系统设置 → 移动网络 → eSIM` 管理套餐、查看 EID、扫码或从相册选择二维码写卡（注：当系统 eSIM 开关尚未打开时，移动网络页显示「发现 eSIM 卡」属小米原厂正常入口文案，打开后即显示「管理 eSIM」）。

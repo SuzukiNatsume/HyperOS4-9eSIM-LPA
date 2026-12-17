@@ -1,17 +1,26 @@
 # HyperOS4-9eSIM-LPA
 
-基于 [jabe1122 的项目](https://github.com/jabe1122/HyperOS4-ESTKme-eSIM-LPA) 独立维护，合入上游 PR #4、#5、#9。9eSIM V0 尚未实机验证。保留原包名和模块 ID，请勿与上游版本同时安装。调试包使用 CI 临时签名，跨构建可能无法覆盖安装。
+[下载正式版 / Latest release](https://github.com/SuzukiNatsume/HyperOS4-9eSIM-LPA/releases/latest)
 
-在 Miuix 或 Material 的设置页开启「隐藏桌面图标」前，请先确认可以通过 LSPosed → 模块 → 本模块 → 模块设置打开。关闭同一开关即可恢复图标。SIM2 恢复功能仅适用于双实体卡设备，可能中断网络。
+基于 [jabe1122 的项目](https://github.com/jabe1122/HyperOS4-ESTKme-eSIM-LPA) 独立维护，合入上游 PR #4、#5、#9。在 HyperOS 4 / Android 17 上实测 9eSIM V0 可以读取 EID 并在小米管理页显示两个已有套餐。未验证写卡或切换套餐。
 
-Independent build integrating upstream PRs #4, #5 and #9. The 9eSIM V0 has not been tested on hardware. This build shares the original package and module IDs. CI debug signing keys can change between builds. Before hiding the launcher icon in Settings, verify that LSPosed can open Module settings. Turn the same switch off to restore it. SIM2 recovery is intended for dual physical SIM devices and may interrupt service.
+**从旧版迁移**　先在 LSPosed 中停用旧模块，再通过 Root 管理器刷入本仓库的 ZIP。保留原 Root 模块 ID 以支持升级。重启后启用新模块 **Hyper eSIM · 9eSIM**（`io.github.suzukinatsume.esimh4probe`），勾选电话服务和小米 eSIM 管理应用，按提示重启。不要同时启用两个版本。新包不会自动迁移旧应用的本地偏好。应用和 Root 模块只从本仓库获取更新。
+
+在 Miuix 或 Material 设置页开启「隐藏桌面图标」前，请先确认能从 LSPosed → 模块 → 本模块 → 模块设置进入。关闭同一开关可恢复图标。SIM2 恢复功能仅适用于双实体卡设备，可能中断网络。
+
+**Migration**　Disable the old module in LSPosed, flash the ZIP in your root manager and reboot. Enable Hyper eSIM · 9eSIM for the phone and Xiaomi LPA processes and reboot as prompted. The root module ID is unchanged. The independent Android package uses a dedicated signing key and this repository for updates. Do not enable both modules. Check the LSPosed settings shortcut before hiding the launcher icon. On Android 17 / HyperOS 4 we verified EID detection and visibility of two existing 9eSIM V0 profiles. Writing and switching profiles remain untested.
+
+APK signing certificate SHA-256
+`e9a630e26f70a67da92fb544eb5a55f3e3b54bb9aaeb4b38d54cc5cf75ee56b3`
+
+预置的小米 LPA 保留原厂签名，权利归原权利人所有。The bundled Xiaomi LPA retains its original signature and is excluded from the source code license.
 
 ---
 
 # 小米 HyperOS 4 可插拔实体 eSIM（ESTKme / 小白卡 / 9eSIM 等）适配与桥接
-# HyperOS 4 Removable Physical eSIM (ESTKme / EasyEUICC-Compatible) Adaptation (`v0.6.1`)
+# HyperOS 4 Removable Physical eSIM (ESTKme / EasyEUICC-Compatible) Adaptation (`v0.6.3`)
 
-[![Version](https://img.shields.io/badge/Version-v0.6.1-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/Version-v0.6.3-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Platform-HyperOS%204%20%7C%20Android%2015--17%20(SDK%2035%2B)-green.svg)]()
 [![Hardware](https://img.shields.io/badge/SIM2-ESTKme%20%7C%20Xiaobai%20%7C%209eSIM%20%7C%20Xesim-orange.svg)]()
@@ -87,7 +96,7 @@ Independent build integrating upstream PRs #4, #5 and #9. The 9eSIM V0 has not b
 
 ## 控制中心与功能开关
 
-打开桌面 **「HYPEROS4实体ESIM桥接」** 查看状态并控制以下开关：
+打开桌面 **「Hyper eSIM · 9eSIM」** 查看状态并控制以下开关：
 
 | 分组 | 开关 | Root | 说明 |
 |---|---|---|---|
@@ -194,7 +203,7 @@ Independent build integrating upstream PRs #4, #5 and #9. The 9eSIM V0 has not b
 ├── prebuilt/
 │   └── MIUIEsimLPA.apk             # 未修改的小米 LPA（提取自官方 HyperOS 4 固件）
 └── probe/                          # Android Gradle 工程
-    ├── app/                        # LSPosed 模块与控制应用 (io.github.jabe1122.esimh4probe)
+    ├── app/                        # LSPosed 模块与控制应用 (io.github.suzukinatsume.esimh4probe)
     │   └── src/main/java/io/github/local/esimh4probe/
     │       ├── CompatModule.java       # LibXposed 入口
     │       ├── PhoneHooks.java         # com.android.phone 中的钩子与控制 IPC
@@ -221,8 +230,8 @@ Independent build integrating upstream PRs #4, #5 and #9. The 9eSIM V0 has not b
 ## 安装与部署
 
 1. **（KernelSU / SukiSU）启用挂载元模块**：安装并启用 `Hybrid Mount` 或 `meta-overlayfs` 并重启（Magisk / APatch 跳过此步）。
-2. **刷入模块 ZIP**：在 Root 管理器中刷入 `XiaomiEsimLPA-HyperOS4-v0.6.1.zip` 并重启（全新安装默认关闭，覆盖升级保留原状态）。
-3. **配置 LSPosed 作用域**：启用 **「HYPEROS4实体ESIM桥接」**（`io.github.jabe1122.esimh4probe`），勾选 `com.android.phone` 与 `com.miui.euicc`。
+2. **刷入模块 ZIP**：在 Root 管理器中刷入 `XiaomiEsimLPA-HyperOS4-v0.6.3-stable.603.zip` 并重启（全新安装默认关闭，覆盖升级保留原状态）。
+3. **配置 LSPosed 作用域**：启用 **「Hyper eSIM · 9eSIM」**（`io.github.suzukinatsume.esimh4probe`），勾选 `com.android.phone` 与 `com.miui.euicc`。
 4. **开启桥接服务**：将实体 eSIM 卡插入卡槽 2，打开应用开启顶部总开关（或在 Root 管理器点击模块 `Action`），按提示重启一次。
 5. **日常写卡与管理**：在应用内点击「管理 eSIM」，或前往 `系统设置 → 移动网络 → eSIM` 管理套餐、查看 EID、扫码或从相册选二维码写卡。
 
@@ -262,7 +271,7 @@ python finalize_release.py --debug
 gradle -p probe :app:testDebugUnitTest
 ```
 
-**Nightly 构建**（`.github/workflows/nightly.yml`）：定时任务和推送只构建尚无 Nightly 的提交，手动触发总是构建。构建号（`versionCode`）为现有产物的最大编号加 1，跳过或失败的运行不占用编号，重复构建同一提交沿用原编号。
+**Nightly 构建**（`.github/workflows/nightly.yml`）：主分支推送只构建尚无 Nightly 的提交，手动触发总是构建。构建号（`versionCode`）为现有产物的最大编号加 1，跳过或失败的运行不占用编号，重复构建同一提交沿用原编号。
 
 **发布正式版**：正式版构建会额外产出 `update.json` 与 `changelog.md`。将两者与模块 ZIP（保持原文件名）一并附到 GitHub Release，Root 管理器才能检测到更新。
 
@@ -318,7 +327,7 @@ This project is a system-level compatibility and bridging module for Xiaomi and 
 
 ## Control Center and Feature Switches
 
-Open **HYPEROS4实体ESIM桥接** to view status and control the switches below:
+Open **Hyper eSIM · 9eSIM** to view status and control the switches below:
 
 | Group | Switch | Root | Description |
 |---|---|---|---|
@@ -408,7 +417,7 @@ The app has two interface styles, Material 3 and Miuix, switchable under Setting
 ├── prebuilt/
 │   └── MIUIEsimLPA.apk             # Unmodified Xiaomi LPA extracted from stock HyperOS 4 firmware
 └── probe/                          # Android Gradle project
-    ├── app/                        # LSPosed module and control app (io.github.jabe1122.esimh4probe)
+    ├── app/                        # LSPosed module and control app (io.github.suzukinatsume.esimh4probe)
     │   └── src/main/java/io/github/local/esimh4probe/
     │       ├── CompatModule.java       # LibXposed entry point
     │       ├── PhoneHooks.java         # Hooks in com.android.phone, control IPC
@@ -435,8 +444,8 @@ The app has two interface styles, Material 3 and Miuix, switchable under Setting
 ## Installation
 
 1. *(KernelSU / SukiSU)* Enable `Hybrid Mount` or `meta-overlayfs` and reboot (skip for Magisk / APatch).
-2. Flash `XiaomiEsimLPA-HyperOS4-v0.6.1.zip` in your root manager and reboot (fresh installs start disabled; upgrades keep their state).
-3. Enable **HYPEROS4实体ESIM桥接** (`io.github.jabe1122.esimh4probe`) in LSPosed for `com.android.phone` and `com.miui.euicc`.
+2. Flash `XiaomiEsimLPA-HyperOS4-v0.6.3-stable.603.zip` in your root manager and reboot (fresh installs start disabled; upgrades keep their state).
+3. Enable **Hyper eSIM · 9eSIM** (`io.github.suzukinatsume.esimh4probe`) in LSPosed for `com.android.phone` and `com.miui.euicc`.
 4. Insert the removable eUICC card into SIM Slot 2, turn on the master switch in the app (or tap `Action` in the root manager), and reboot once.
 5. For daily use, tap **Manage eSIM** in the app, or go to `Settings > Mobile network > eSIM` to manage profiles, view the EID, and provision from a QR code or the Gallery.
 
@@ -476,7 +485,7 @@ The logic that does not depend on Android (APDUs, eUICC info parsing, AID select
 gradle -p probe :app:testDebugUnitTest
 ```
 
-**Nightly builds** (`.github/workflows/nightly.yml`): scheduled runs and pushes only build commits that have no nightly yet; manual runs always build. The build number (`versionCode`) is one higher than the highest number among the existing artifacts. Skipped and failed runs use up no number, and building a commit again keeps its number.
+**Nightly builds** (`.github/workflows/nightly.yml`): main branch pushes only build commits that have no nightly yet; manual runs always build. The build number (`versionCode`) is one higher than the highest number among the existing artifacts. Skipped and failed runs use up no number, and building a commit again keeps its number.
 
 **Publishing a stable release**: stable builds also produce `update.json` and `changelog.md`. Attach both to the GitHub Release together with the module ZIP under its original name, so that root managers can find the update.
 

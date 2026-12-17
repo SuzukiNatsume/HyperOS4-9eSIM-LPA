@@ -23,7 +23,7 @@ public final class AboutInfo {
     private static final String TAG = "EsimH4About";
     private static final String ASSET_DIR = "about/";
     private static final String GITHUB = "https://github.com/";
-    private static final String ORIGINAL_REPO = "jabe1122/HyperOS4-ESTKme-eSIM-LPA";
+    private static final String ORIGINAL_REPO = "SuzukiNatsume/HyperOS4-9eSIM-LPA";
     /** The original author and the fork maintainer, always listed first and in this order. */
     private static final String[] FIXED_AUTHORS = {"jabe1122", "Lucas04-nhr"};
     private static final int FIRST_YEAR = 2026;
