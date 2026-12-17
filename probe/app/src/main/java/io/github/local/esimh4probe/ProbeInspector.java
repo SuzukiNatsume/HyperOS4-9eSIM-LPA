@@ -266,6 +266,11 @@ public final class ProbeInspector {
             String phoneCarrierName = "";
             Bundle phoneStatus = callPhoneCtrl(ctx, "status", null);
             if (phoneStatus != null && phoneStatus.getBoolean("ok", false)) {
+                for (String key : new String[]{"modem_sim_type", "modem_selection_array",
+                        "sim2_sim_state", "gsm_sim_state", "last_set_sim_type_rc",
+                        "last_restore_path", "modem_mismatch"}) {
+                    if (phoneStatus.containsKey(key)) out.put(key, phoneStatus.get(key));
+                }
                 phoneHookActive = phoneStatus.getBoolean("phone_hook", false);
                 cardType = phoneStatus.getInt("card_type", cardType);
                 esimSwitch = phoneStatus.getInt("esim_switch", esimSwitch);

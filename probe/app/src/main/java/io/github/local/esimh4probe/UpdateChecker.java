@@ -23,8 +23,7 @@ import org.json.JSONObject;
 public final class UpdateChecker {
     private static final String API = "https://api.github.com/repos/";
     private static final String[] REPOSITORIES = {
-            "Lucas04-nhr/HyperOS4-ESTKme-eSIM-LPA",
-            "jabe1122/HyperOS4-ESTKme-eSIM-LPA"
+            "SuzukiNatsume/HyperOS4-9eSIM-LPA"
     };
     private static final AtomicBoolean BUSY = new AtomicBoolean();
     static final AtomicBoolean DOWNLOADING = new AtomicBoolean();
@@ -41,7 +40,7 @@ public final class UpdateChecker {
     }
 
     public static boolean checkAtStartup(Context context) {
-        return context.getSharedPreferences("updates", Context.MODE_PRIVATE).getBoolean("startup", true);
+        return context.getSharedPreferences("updates", Context.MODE_PRIVATE).getBoolean("startup", false);
     }
 
     public static void setCheckAtStartup(Context context, boolean enabled) {

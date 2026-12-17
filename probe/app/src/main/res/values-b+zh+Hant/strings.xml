@@ -359,4 +359,11 @@
     <string name="ts_checking">正在檢查…</string>
     <string name="ts_root_failed">Root 權限被拒絕，或模組未安裝</string>
     <string name="ts_export_logs">匯出日誌</string>
+    <string name="hide_launcher">隱藏桌面圖示</string>
+    <string name="launcher_hint">隱藏後從 LSPosed → 模組 → 本模組 → 模組設定開啟</string>
+    <string name="launcher_error">無法變更桌面圖示</string>
+    <string name="restore_slot">恢復 SIM2 實體通道</string>
+    <string name="restore_warning">僅適用於雙實體卡機型，可能暫時斷線。要繼續嗎？</string>
+    <string name="restore_sent">已要求恢復，請檢查 SIM2 狀態</string>
+    <string name="restore_failed">無法確認 SIM2 恢復</string>
 </resources>

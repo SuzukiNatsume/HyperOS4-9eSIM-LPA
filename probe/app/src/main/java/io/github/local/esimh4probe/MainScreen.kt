@@ -352,6 +352,11 @@ private fun SimCard(activity: MainActivity, model: DashboardModel?, palette: UiK
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         )
         TextButton(
+            text = stringResource(R.string.restore_slot),
+            onClick = { activity.confirmRestore() },
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        )
+        TextButton(
             text = stringResource(R.string.btn_manage_esim),
             onClick = { activity.openNativeEsimManager() },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -653,6 +658,17 @@ private fun SettingsPage(activity: MainActivity, state: MainUiState, bottom: Dp,
                 )
                 SettingSwitch(MainActivity.SW_UMOUNT_GUARD, model?.umountGuard, R.string.row_umount_guard, R.drawable.ic_shield_24)
                 SettingSwitch(MainActivity.SW_ESTK_SE1, model?.estkSe1, R.string.row_estk_se1, R.drawable.ic_sync_alt_24)
+            }
+        }
+        item(key = "launcher") {
+            MiuixCard {
+                var hidden by remember { mutableStateOf(activity.isLauncherHidden()) }
+                SwitchPreference(
+                    title = stringResource(R.string.hide_launcher),
+                    summary = stringResource(R.string.launcher_hint),
+                    checked = hidden,
+                    onCheckedChange = { hidden = activity.changeLauncher(it) },
+                )
             }
         }
         item(key = "updates") {

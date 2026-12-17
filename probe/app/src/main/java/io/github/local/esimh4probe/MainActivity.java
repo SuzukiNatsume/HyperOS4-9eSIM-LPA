@@ -446,6 +446,8 @@ public final class MainActivity extends ThemedActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         reprobeLp.topMargin = UiKit.dp(this, 16);
         simCard.addView(btnReprobe, reprobeLp);
+        simCard.addView(UiKit.createActionButton(this, palette, UiKit.ButtonStyle.TONAL,
+                R.drawable.ic_refresh_24, getString(R.string.restore_slot), 44, this::confirmRestore));
 
         btnManageEsim = UiKit.createActionButton(
                 this, palette, UiKit.ButtonStyle.FILLED, R.drawable.ic_qr_code_scanner_24,
@@ -527,6 +529,14 @@ public final class MainActivity extends ThemedActivity {
         rowEstkSe1 = new UiKit.SwitchRow(this, palette, R.drawable.ic_sync_alt_24,
                 getString(R.string.row_estk_se1), getString(R.string.row_estk_se1_summary), 6f, 24f, 0);
         col.addView(rowEstkSe1.card);
+
+        UiKit.SwitchRow launcher = new UiKit.SwitchRow(this, palette, R.drawable.ic_settings_24,
+                getString(R.string.hide_launcher), getString(R.string.launcher_hint), 24f, 24f, 2);
+        launcher.setRowState(isLauncherHidden(), true, getString(R.string.launcher_hint));
+        launcher.toggle.setOnCheckedChangeListener((view, hidden) ->
+                launcher.setRowState(changeLauncher(hidden), true, getString(R.string.launcher_hint)));
+        ((LinearLayout.LayoutParams) launcher.card.getLayoutParams()).topMargin = UiKit.dp(this, 10);
+        col.addView(launcher.card);
 
         UiKit.SwitchRow startupRow = new UiKit.SwitchRow(this, palette, R.drawable.ic_link_24,
                 getString(R.string.update_startup), null, 24f, 6f, 2);
@@ -704,6 +714,43 @@ public final class MainActivity extends ThemedActivity {
                         : getString(R.string.snack_open_lpa_failed_detail, err)));
             }
         });
+    }
+
+    private ComponentName launcherAlias() {
+        return new ComponentName(this, getPackageName() + ".Launcher");
+    }
+
+    boolean isLauncherHidden() {
+        return getPackageManager().getComponentEnabledSetting(launcherAlias())
+                == PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+    }
+
+    boolean changeLauncher(boolean hidden) {
+        try {
+            getPackageManager().setComponentEnabledSetting(launcherAlias(), hidden
+                    ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP);
+        } catch (RuntimeException e) {
+            showToast(getString(R.string.launcher_error));
+        }
+        return isLauncherHidden();
+    }
+
+    void confirmRestore() {
+        UiKit.showDialog(this, palette, getString(R.string.restore_slot), getString(R.string.restore_warning),
+                false, getString(R.string.restore_slot), () -> {
+                    setBusy(true);
+                    IO_EXEC.execute(() -> {
+                        Bundle result = ProbeInspector.callPhoneCtrl(this, "restore_physical_sim2", null);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            setBusy(false);
+                            showToast(getString(result != null && result.getBoolean("ok", false)
+                                    ? R.string.restore_sent : R.string.restore_failed));
+                            refreshDashboard();
+                        });
+                    });
+                }, getString(io.github.local.esimh4ui.R.string.ui_cancel));
     }
 
     void triggerReprobeSim2() {

@@ -359,4 +359,11 @@
     <string name="ts_checking">確認中…</string>
     <string name="ts_root_failed">root 権限が拒否されたか、モジュールがインストールされていません</string>
     <string name="ts_export_logs">ログを書き出す</string>
+    <string name="hide_launcher">ホーム画面のアイコンを非表示</string>
+    <string name="launcher_hint">LSPosed → モジュール → このモジュール → 設定から開けます</string>
+    <string name="launcher_error">アイコンを変更できません</string>
+    <string name="restore_slot">物理 SIM 2 を復旧</string>
+    <string name="restore_warning">物理 SIM 2 枚対応端末専用です。通信が一時的に切れる場合があります。続けますか？</string>
+    <string name="restore_sent">復旧を要求しました。SIM 2 を確認してください</string>
+    <string name="restore_failed">復旧を確認できません</string>
 </resources>

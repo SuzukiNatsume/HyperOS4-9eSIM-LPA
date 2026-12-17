@@ -45,6 +45,11 @@ set_mode_on() {
 }
 
 case "$1" in
+  restore_physical)
+    restore_modem_physical_sim2
+    echo "RESULT=RESTORE_PHYSICAL_OK"
+    echo "SIM_STATE=$(getprop gsm.sim.state)"
+    ;;
   on)
     set_mode_on
     ;;

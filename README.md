@@ -1,3 +1,13 @@
+# HyperOS4-9eSIM-LPA
+
+基于 [jabe1122 的项目](https://github.com/jabe1122/HyperOS4-ESTKme-eSIM-LPA) 独立维护，合入上游 PR #4、#5、#9。9eSIM V0 尚未实机验证。保留原包名和模块 ID，请勿与上游版本同时安装。调试包使用 CI 临时签名，跨构建可能无法覆盖安装。
+
+在 Miuix 或 Material 的设置页开启「隐藏桌面图标」前，请先确认可以通过 LSPosed → 模块 → 本模块 → 模块设置打开。关闭同一开关即可恢复图标。SIM2 恢复功能仅适用于双实体卡设备，可能中断网络。
+
+Independent build integrating upstream PRs #4, #5 and #9. The 9eSIM V0 has not been tested on hardware. This build shares the original package and module IDs. CI debug signing keys can change between builds. Before hiding the launcher icon in Settings, verify that LSPosed can open Module settings. Turn the same switch off to restore it. SIM2 recovery is intended for dual physical SIM devices and may interrupt service.
+
+---
+
 # 小米 HyperOS 4 可插拔实体 eSIM（ESTKme / 小白卡 / 9eSIM 等）适配与桥接
 # HyperOS 4 Removable Physical eSIM (ESTKme / EasyEUICC-Compatible) Adaptation (`v0.6.1`)
 

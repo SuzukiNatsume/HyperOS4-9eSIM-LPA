@@ -30,8 +30,8 @@ android {
         applicationId = "io.github.jabe1122.esimh4probe"
         minSdk = 35
         targetSdk = 37
-        versionCode = providers.environmentVariable("BUILD_VERSION_CODE").orNull?.toInt() ?: 601
-        versionName = "0.6.1"
+        versionCode = providers.environmentVariable("BUILD_VERSION_CODE").orNull?.toInt() ?: 602
+        versionName = "0.6.2"
     }
     signingConfigs {
         if (signingStoreFile != null) {

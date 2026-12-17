@@ -91,7 +91,7 @@ final class PhoneHooks {
     }
 
     private static boolean inNativeRestore() {
-        return IN_NATIVE_RESTORE.get() || SystemClock.elapsedRealtime() < nativeRestoreUntil;
+        return ModemSimTypeGuard.isBypassActive() || IN_NATIVE_RESTORE.get() || SystemClock.elapsedRealtime() < nativeRestoreUntil;
     }
 
     private static void rememberEsimManager(Object thiz) {
@@ -163,7 +163,10 @@ final class PhoneHooks {
         if (ctx == null) return -1;
         long token = Binder.clearCallingIdentity();
         try {
-            if (!CardTypeGuard.isEuiccForSwitch(ctx)) {
+            ModemSimTypeGuard.reconcileOnStartup(modem(ctx));
+            TelephonyManager telephony = ctx.getSystemService(TelephonyManager.class);
+            if ((telephony != null && telephony.getSimState(1) == TelephonyManager.SIM_STATE_ABSENT)
+                    || !CardTypeGuard.isEuiccForSwitch(ctx)) {
                 if (!enableSim2) {
                     Settings.Secure.putInt(ctx.getContentResolver(), CardTypeGuard.KEY_ENABLE_ESIM, 0);
                     return 0;
@@ -285,13 +288,32 @@ final class PhoneHooks {
         Log.i(TAG, "phone hooks ready; OEM GPIO/radio switching isolated; eUICC cardId bridge active");
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean startupScheduled =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    private static ModemSimTypeGuard.ModemBackend modem(Context ctx) {
+        return ModemSimTypeGuard.createPhoneBackend(ctx, ctx.getClassLoader());
+    }
+
+    private static void startGuard(Application app) {
+        CardTypeGuard.start(app);
+        if (!active() || !startupScheduled.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            try {
+                if (active()) ModemSimTypeGuard.reconcileOnStartup(modem(app));
+            } catch (Throwable e) {
+                Log.w(TAG, "SIM2 startup check unavailable", e);
+            }
+        }, "SIM2-Reconcile").start();
+    }
+
     private void hookApplicationStart() throws Exception {
         hook(Instrumentation.class.getDeclaredMethod("callApplicationOnCreate", Application.class)).intercept(chain -> {
             Object result = chain.proceed();
             Application app = (Application) chain.getArg(0);
             if (app != null && "com.android.phone".equals(app.getPackageName())) {
                 try {
-                    CardTypeGuard.start(app);
+                    startGuard(app);
                 } catch (Throwable e) {
                     Log.e(TAG, "SIM2 observer unavailable", e);
                 }
@@ -302,7 +324,7 @@ final class PhoneHooks {
         Application existingApp = CompatModule.currentApp();
         if (existingApp != null && "com.android.phone".equals(existingApp.getPackageName())) {
             try {
-                CardTypeGuard.start(existingApp);
+                startGuard(existingApp);
             } catch (Throwable ignored) {
             }
         }
@@ -378,7 +400,7 @@ final class PhoneHooks {
                     }
                     hook(method).intercept(chain -> {
                         rememberEsimManager(chain.getThisObject());
-                        if (!active() || IN_NATIVE_RESTORE.get()) return chain.proceed();
+                        if (!active() || IN_NATIVE_RESTORE.get() || ModemSimTypeGuard.isBypassActive()) return chain.proceed();
                         int state = (int) chain.getArg(0);
                         if (state != 0 && state != 1) return chain.proceed();
                         Context ctx = resolvePhoneContext();
@@ -594,6 +616,11 @@ final class PhoneHooks {
         switch (subcmd) {
             case "status":
                 writeStatus(ctx, out);
+                if (ctx != null) ModemSimTypeGuard.inspect(modem(ctx)).writeToBundle(out);
+                break;
+            case "restore_physical_sim2":
+                if (ctx == null) failure(out, "phone_context_unavailable");
+                else ModemSimTypeGuard.forceRestorePhysicalSim2(modem(ctx), "manual_ctrl").writeToBundle(out);
                 break;
             case "set_esim_state": {
                 if (!active()) {

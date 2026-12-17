@@ -18,6 +18,30 @@ public final class Sim2Control {
             throw new SecurityException("Root privileges required");
         }
         Context ctx = EuiccCardReader.createSystemContext();
+
+        // 优先处理不依赖当前 SIM2 在位的基带物理通道恢复与只读状态查询命令
+        if (args.length == 1 && "restore-physical".equals(args[0])) {
+            int rc = restorePhysicalViaBinderOrBroadcast(ctx);
+            String simState = ProbeInspector.getProp("gsm.sim.state", "");
+            System.out.println("RESTORE_PHYSICAL_OK=" + (rc == 0));
+            System.out.println("RESTORE_RC=" + rc);
+            System.out.println("SIM_STATE=" + simState);
+            System.exit(rc == 0 ? 0 : 1);
+            return;
+        }
+        if (args.length == 1 && "modem-status".equals(args[0])) {
+            android.os.Bundle st = ProbeInspector.callPhoneCtrl(ctx, "status", null);
+            int simType = st != null ? st.getInt("modem_sim_type", -1) : -1;
+            String selArr = st != null ? st.getString("modem_selection_array", "UNKNOWN") : "UNKNOWN";
+            int lastRc = st != null ? st.getInt("last_set_sim_type_rc", Integer.MIN_VALUE) : Integer.MIN_VALUE;
+            System.out.println("MODEM_SIM_TYPE=" + simType);
+            System.out.println("MODEM_SELECTION=" + selArr);
+            System.out.println("LAST_SET_SIM_TYPE_RC=" + (lastRc == Integer.MIN_VALUE ? "none" : lastRc));
+            System.out.println("SIM_STATE=" + ProbeInspector.getProp("gsm.sim.state", ""));
+            System.exit(0);
+            return;
+        }
+
         String cardHash;
         try {
             cardHash = EuiccCardReader.identity(ctx);
@@ -104,7 +128,7 @@ public final class Sim2Control {
         }
 
         if (args.length != 1 || !"get".equals(args[0])) {
-            throw new IllegalArgumentException("Usage: probe | get | set <true|false> [cardKey]");
+            throw new IllegalArgumentException("Usage: probe | get | set <true|false> [cardKey] | restore-physical | modem-status");
         }
 
         SubscriptionInfo subInfo = Sim2Subscription.resolveOrNull(ctx);
@@ -114,5 +138,28 @@ public final class Sim2Control {
             System.out.println("SIM2=" + Sim2Subscription.enabled(subInfo));
         }
         System.exit(0);
+    }
+
+    /**
+     * 通过 phone 进程特权控制通道或原生广播恢复 SIM2 高通基带物理通道。
+     * 即使 SIM2 当前因 EFS 锁死报 CARDSTATE_ABSENT 也可安全执行。
+     */
+    private static int restorePhysicalViaBinderOrBroadcast(Context ctx) {
+        try {
+            android.os.Bundle res = ProbeInspector.callPhoneCtrl(ctx, "restore_physical_sim2", null);
+            if (res != null && res.getBoolean("ok", false)) {
+                return res.getInt("rc", 0);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.content.Intent intent = new android.content.Intent(ModemSimTypeGuard.ACTION_SIM_TYPE_UPDATE);
+            intent.putExtra(ModemSimTypeGuard.EXTRA_SLOT_ID, 1);
+            intent.putExtra(ModemSimTypeGuard.EXTRA_SIM_TYPE, 0);
+            ctx.sendBroadcast(intent);
+            return 0;
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 }

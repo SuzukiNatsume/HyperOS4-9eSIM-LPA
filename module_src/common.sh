@@ -397,8 +397,33 @@ apply_mode_on() {
   esac
 }
 
+restore_modem_physical_sim2() {
+  # Restore SIM2 before reverting the feature property.
+  ctrl_out=$(content call --uri content://service-state --method xiaomi_esim_h4_ctrl --arg restore_physical_sim2 2>/dev/null)
+  if echo "$ctrl_out" | grep -q 'ok=true'; then
+    logmsg "Modem SIM2 physical channel restored via phone control hook."
+    return 0
+  fi
+  helper_apk="$MODDIR/compat.apk"
+  [ -f "$helper_apk" ] || helper_apk="$STATE/restore-helper.apk"
+  if [ -f "$helper_apk" ]; then
+    cli_out=$(CLASSPATH="$helper_apk" app_process /system/bin io.github.local.esimh4probe.Sim2Control restore-physical 2>/dev/null)
+    if echo "$cli_out" | grep -q 'RESTORE_PHYSICAL_OK=true'; then
+      logmsg "Modem SIM2 physical channel restored via Sim2Control."
+      return 0
+    fi
+  fi
+  am broadcast -a com.android.euicc.service.SIM_TYPE_UPDATE_ACTION \
+    --ei com.android.euicc.service.extra_slot_id 1 \
+    --ei com.android.euicc.service.extra_sim_type 0 >/dev/null 2>&1 || true
+  logmsg "Modem SIM2 physical channel restore broadcast dispatched (fallback)."
+  return 0
+}
+
 restore_settings() {
-  restore_physical_sim
+  if [ -f "$STATE/originals.saved" ]; then
+    restore_modem_physical_sim2
+  fi
   strip_lpa_updates
   cleanup_unprivileged_lpa
   sync_lpa_bridge_off

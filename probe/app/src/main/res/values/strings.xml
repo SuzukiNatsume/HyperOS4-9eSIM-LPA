@@ -359,4 +359,11 @@
     <string name="ts_checking">Checking…</string>
     <string name="ts_root_failed">Root access was refused or the module is not installed</string>
     <string name="ts_export_logs">Export logs</string>
+    <string name="hide_launcher">Hide launcher icon</string>
+    <string name="launcher_hint">Open from LSPosed → Modules → eSIM Probe → Module settings</string>
+    <string name="launcher_error">Could not change launcher icon visibility</string>
+    <string name="restore_slot">Restore physical SIM 2</string>
+    <string name="restore_warning">Only for dual physical SIM phones. Service may be interrupted. Continue?</string>
+    <string name="restore_sent">Recovery requested. Check SIM 2 status.</string>
+    <string name="restore_failed">Recovery could not be confirmed</string>
 </resources>

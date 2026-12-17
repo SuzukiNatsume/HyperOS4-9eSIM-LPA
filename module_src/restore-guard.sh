@@ -9,6 +9,17 @@ done
 [ "$(getprop sys.boot_completed)" = 1 ] || exit 0
 if [ ! -d "$MODDIR" ] || [ -f "$MODDIR/disable" ] || [ -f "$MODDIR/remove" ]; then
   if [ -f "$STATE/originals.saved" ]; then
+  restore_ctrl=$(content call --uri content://service-state --method xiaomi_esim_h4_ctrl --arg restore_physical_sim2 2>/dev/null)
+  if ! echo "$restore_ctrl" | grep -q 'ok=true'; then
+    if [ -f "$STATE/restore-helper.apk" ]; then
+      CLASSPATH="$STATE/restore-helper.apk" app_process /system/bin io.github.local.esimh4probe.Sim2Control restore-physical >/dev/null 2>&1 || true
+    else
+      am broadcast -a com.android.euicc.service.SIM_TYPE_UPDATE_ACTION \
+        --ei com.android.euicc.service.extra_slot_id 1 \
+        --ei com.android.euicc.service.extra_sim_type 0 >/dev/null 2>&1 || true
+    fi
+  fi
+
     value=$(cat "$STATE/secure.original")
     case "$value" in
       null) settings --user 0 delete secure is_enable_esim_for_user >/dev/null ;;

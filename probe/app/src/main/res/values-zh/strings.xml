@@ -359,4 +359,11 @@
     <string name="ts_checking">正在检查…</string>
     <string name="ts_root_failed">Root 权限被拒绝，或模块未安装</string>
     <string name="ts_export_logs">导出日志</string>
+    <string name="hide_launcher">隐藏桌面图标</string>
+    <string name="launcher_hint">隐藏后从 LSPosed → 模块 → 本模块 → 模块设置打开</string>
+    <string name="launcher_error">无法更改桌面图标</string>
+    <string name="restore_slot">恢复 SIM2 物理通道</string>
+    <string name="restore_warning">仅适用于双实体卡机型。恢复时可能暂时断网，是否继续？</string>
+    <string name="restore_sent">已请求恢复，请检查 SIM2 状态</string>
+    <string name="restore_failed">未能确认 SIM2 恢复</string>
 </resources>
